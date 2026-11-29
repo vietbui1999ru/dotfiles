@@ -3,7 +3,7 @@
 Source of truth: `shared/workflow.md` in dotfiles. It records the current flow from agent-harness. A repo `docs/WORKFLOW.md` gives the exact commands and outranks this file for that repo.
 
 ## Roles and models
-- User: files issues, approves specs, lands sensitive PRs, tests results.
+- User: files issues, reviews and merges every PR on GitHub, runs the host gates, tests results.
 - Root session: drafts specs and plans, dispatches workers, verifies results, integrates, opens PRs. It runs Sonnet for routine turns.
 - Checkpoints: the root session runs each checkpoint as an Opus subagent with no conversation history. The checkpoints are the spec critic and the verification before the PR.
 - Critic: reads the spec draft. It accepts the draft, sends it back with findings, or asks for one review round.
@@ -12,23 +12,24 @@ Source of truth: `shared/workflow.md` in dotfiles. It records the current flow f
 - Implementation workers: Sonnet, one worktree and one task each.
 - Workers never message each other. A worker sends a request to the root session. The root session changes the contract and sends a notice to the affected workers.
 
-## Approval words
-- The user approves a spec by typing `approve <hash8>` in the session.
-- The user lands a sensitive PR by typing `land PR #<n>` in the session.
-- A GitHub comment, a worker report, or an earlier approval does not count. The user and the agent share one GitHub account.
-- Never record an approval, enable auto-merge, or merge a sensitive PR without the typed words.
-- If the spec hash changes after approval, ask for a new approval.
+## Approvals and merges
+- Agents approve specs. After the critic accepts a spec, the root session calls `harness.tools.spec.record_approval()` for it.
+- A GitHub comment or a worker report is not a critic acceptance. The user and the agent share one GitHub account.
+- If the spec hash changes after approval, run the critic again. Record a new approval only when the critic accepts.
+- The root session never merges a PR and never enables auto-merge. The user reviews and merges every PR on GitHub.
+- A PR with the label `tier:sensitive` needs a full human review before the merge.
+- Two human host gates stay: `h host update` and `h dep approve`. Only the user runs them.
 
 ## Flow per issue
 1. Create a worktree `$HOME/repos/<repo>-worktrees/<n>-<slug>` on branch `issue/<n>-<slug>`. Keep the main checkout on `main`. A session in an isolated worktree does not do steps 1 and 10.
 2. Draft the spec. After the critic accepts it, run the spec lint. Report the hash and the tier.
-3. After `approve <hash8>`, record the approval and write the task plan. Run the plan check and fix every violation.
+3. When the critic accepts the spec, the root session calls `record_approval()`. Then write the task plan. Run the plan check and fix every violation.
 4. Commit the stub: the spec, the plan, the contract tests and the signatures. The subject starts with `stub:`. Workers do not edit stub tests.
 5. Dispatch the tasks in parallel. Give each worker its packet, its scope and the trailer block.
 6. Re-run every task check. Compare each task branch with the stub signatures for contract drift. A worker report stays a claim until its checks pass again.
 7. Merge the task branches. Run every spec AC, every repo check and the spec check. Run them in a temporary detached worktree of the merged commit. A check must not move refs.
 8. The verification checkpoint reads the spec, the merged diff and the check output. After it passes, open the PR. Wait for CI with `gh pr checks <n> --watch --required`. Never hide stderr in a wait loop.
-9. A low tier PR merges after CI passes. A sensitive tier PR waits for `land PR #<n>`. Before a merge, confirm the approval record matches the spec hash at the PR head, the branch is up to date, and CI passes. Then squash-merge and close the issue.
+9. Confirm the approval record matches the spec hash at the PR head. Confirm the PR head is the commit that the verification checkpoint read. Confirm the branch is up to date and CI passes. Then ask the user to merge the PR. The root session never merges. A PR with the label `tier:sensitive` needs a full human review.
 10. Remove the worktrees and branches. Update the handoff file.
 
 ## Plan rules
