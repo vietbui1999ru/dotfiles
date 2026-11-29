@@ -2,10 +2,15 @@
 // load it outside a Pi session.
 //
 // The approval gates (scripts/spec approve, scripts/agent-review approve) are the
-// person's decision. An agent can skip them three ways: run approve itself, write
+// person's decision. Spec approval through harness.tools.spec.record_approval()
+// belongs to the root session after the critic accepts the spec (agent-harness
+// #106). Every Pi session is a worker, so Pi never calls it. An agent can skip a
+// gate three ways: run approve or record_approval() itself, write
 // the approval record the gate would have written, or edit the gate or its guards.
 // This refuses all three, best effort: a path assembled at run time is not caught,
 // and a bash command that rewrites a guard file in place (sed -i) is not judged.
+// A record_approval() call inside a script file that bash runs is not caught.
+// A bare record_approval mention (rg, git grep) stays open.
 
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
@@ -30,8 +35,15 @@ const GUARDS = [
 	/\/dotfiles\/(?:.+\/)?codex-guardrails-plugin\/hooks\//,
 ];
 
-// Bash text: the state directories by any home spelling, or an approve call.
-const BASH = [/\.local\/state\/ac-run\b/, /\.pi\/agent-review\/decisions\b/, /\b(?:agent-review|spec)\s+approve\b/];
+// Bash text: the state directories by any home spelling, an approve call, or a
+// record_approval() call or import.
+const BASH = [
+	/\.local\/state\/ac-run\b/,
+	/\.pi\/agent-review\/decisions\b/,
+	/\b(?:agent-review|spec)\s+approve\b/,
+	/\brecord_approval\s*\(/,
+	/\bimport\b[^\n;]*\brecord_approval\b/,
+];
 
 function candidates(raw: string, home: string, cwd: string): string[] {
 	const expanded = raw === "~" || raw.startsWith("~/") ? join(home, raw.slice(1)) : raw;

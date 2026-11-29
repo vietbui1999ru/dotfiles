@@ -10,7 +10,6 @@
   },
   "permissions": {
     "allow": [
-      "Bash(gh pr merge --repo vietbui1999ru/agent-events*)",
       "Bash(git -C ~/repos/agent-events push*)",
       "Bash(/usr/bin/git -C ~/repos/agent-events push*)",
       "Bash(git add:*)",
@@ -55,8 +54,6 @@
     "deny": [
       "Bash(*agent-review approve*)",
       "Bash(*agent-review  approve*)",
-      "Bash(*spec approve*)",
-      "Bash(*spec  approve*)",
       "Bash(*.local/state/ac-run*)",
       "Bash(*agent-review/decisions*)",
       "Edit(~/.local/state/ac-run/**)",
@@ -102,6 +99,9 @@
       "Bash(gh repo delete*)",
       "Bash(gh api -X DELETE*)",
       "Bash(gh api --method DELETE*)",
+      "Bash(gh pr merge*)",
+      "Bash(gh api*/merge*)",
+      "Bash(gh api*pulls*merge*)",
       "Bash(git push*--force-with-lease*)",
       "Bash(git push*--force-if-includes*)",
       "Bash(git push*+*)",
@@ -518,7 +518,8 @@
     "allow": [
       "$defaults",
       "The user pre-authorized (2026-10-28) jj squash and jj rebase in a feature branch or git worktree, to consolidate and reorder commits that have not been pushed. jj's immutable_heads config refuses rewrites of pushed commits and main/master. It does not cover --ignore-immutable, jj abandon, force-push, or rewriting a branch another worktree has checked out.",
-      "The user pre-authorized (2026-10-10) git add by path, git commit, and non-force git push of the current branch, from a feature branch or a git worktree, never main or master. This covers files the user asked to change, including the agent-review gate scripts and their tests: committing records the work, it does not approve or weaken the gate. It does not cover force-push, deleting remote branches, merge, rebase, reset --hard, or running agent-review approve."
+      "The user pre-authorized (2026-10-10) git add by path, git commit, and non-force git push of the current branch, from a feature branch or a git worktree, never main or master. This covers files the user asked to change, including the agent-review gate scripts and their tests: committing records the work, it does not approve or weaken the gate. It does not cover force-push, deleting remote branches, merge, rebase, reset --hard, or running agent-review approve.",
+      "The user pre-authorized (2026-11-29, agent-harness #106) agents to call harness.tools.spec.record_approval() for a spec after the Opus critic checkpoint accepts that spec. It does not cover recording an approval without an accepting critic, running agent-review approve, or merging a pull request: the user reviews and merges every pull request on GitHub."
     ],
     "environment": [
       "### Org-wide",
