@@ -293,6 +293,10 @@ if.app-id = 'dev.vendicated.vencordinstaller'
 run = ['layout floating']
 
 [[on-window-detected]]
+if.app-id = 'com.apple.ScreenContinuity'
+run = ['layout floating']
+
+[[on-window-detected]]
 if.app-id = 'com.gizmolabs.openwhispr'  
 run = ['layout floating' , 'move-node-to-workspace 0']
 
