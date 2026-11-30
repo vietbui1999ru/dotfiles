@@ -99,4 +99,4 @@ Test: a temporary repo with a pending record and a decision file, then start `pi
 
 ## Ownership
 
-This is review-gate code. Keep it in Claude, not Pi: Pi must not edit the gate that reviews Pi (`plan-handoff.md`). Suggested path: `grill-me` → SPEC.md → human approval → implement in Claude with the tests above.
+This is review-gate code. Keep it in Claude, not Pi: Pi must not edit the gate that reviews Pi (`plan-handoff.md`). Suggested path: `grill-me` → SPEC.md → critic acceptance and recorded approval → implement in Claude with the tests above.
