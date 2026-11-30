@@ -1,6 +1,6 @@
 ---
 name: grill-me
-description: Interview the user relentlessly about a plan or design until reaching shared understanding, resolving each branch of the decision tree, then write a lint-clean SPEC.md at the repo root and stop for human approval. Use when user wants to stress-test a plan, get grilled on their design, or mentions "grill me".
+description: Interview the user relentlessly about a plan or design until reaching shared understanding, resolving each branch of the decision tree, then write a lint-clean SPEC.md at the repo root and stop for the spec critic. Use when user wants to stress-test a plan, get grilled on their design, or mentions "grill me".
 ---
 
 Interview me relentlessly about every aspect of this plan until we reach a shared understanding. Walk down each branch of the design tree, resolving dependencies between decisions one-by-one. For each question, provide your recommended answer.
@@ -58,11 +58,11 @@ Mark an AC `baseline: pass` only when it is meant to be true both before and aft
 
 Run `~/dotfiles/scripts/spec lint SPEC.md` until it exits 0.
 Print the AC list and the last line of the lint output.
-Stop and wait for the user.
+Stop. The root session sends the spec to the critic.
 
-Do not plan or write code until the user tells you the spec is approved. Only the human approves the spec.
+Do not plan or write code until the spec is approved. An Opus critic accepts the spec, and then the root session records the approval. A worker never approves a spec.
 
-In an unattended or pueue run, end with a lint-clean SPEC.md at `status: draft` and stop; implementation is a separate dispatch after the human approves. Commit and push the draft on its feature branch only; never merge a spec-only PR into `main` (spec-loop rule 3).
+In an unattended or pueue run, end with a lint-clean SPEC.md at `status: draft` and stop; implementation is a separate dispatch after the critic accepts the spec and the root session records the approval. Commit and push the draft on its feature branch only; never merge a spec-only PR into `main` (spec-loop rule 3).
 
 ## Rationalizations
 

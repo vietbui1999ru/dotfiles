@@ -380,7 +380,7 @@ def cmd_check(args):
         rec = json.loads(record_path(spec).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         print(f"{args.spec}: no approval record for these verify lines; "
-              "a human must run: ~/dotfiles/scripts/spec approve SPEC.md", file=sys.stderr)
+              "the root session records it after the critic accepts: ~/dotfiles/scripts/spec approve SPEC.md", file=sys.stderr)
         save_check(args.record, spec, 3, {})
         return 3
     rec = rec if isinstance(rec, dict) else {}
