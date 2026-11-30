@@ -127,8 +127,8 @@ Build as three separate commits, in this order.
     of the calling processes, nearest first, never their arguments), `cwd`, and
     `dialogSeconds` (how long the dialog was open; `null` on Linux). Pi ignores these fields.
     On Linux there is no dialog, so the gate is off: approval goes through without asking, and
-    only the written rules and the settings deny stop an agent. `scripts/spec approve` behaves
-    the same way.
+    only the written rules and the settings deny stop an agent. `scripts/spec approve` has no
+    dialog on any platform. The root session runs it after the critic accepts a spec.
   - On approval it consumes the run itself: claim `pending/<id>.json` as `.processing`, re-check
     the tree, write `decisions/<id>.json` (all files `accepted`, never `skipped`, so no follow-up
     message), remove the claim, delete the `refs/agent-review/<id>/*` refs. Any failure puts the
@@ -485,8 +485,8 @@ next step included). A Herdr mod turns new lines into toasts. The write is best-
 it fails, the command's JSON reply, stdout, stderr and exit code are unchanged. The file is
 append-only and not rotated.
 
-`scripts/spec approve` and `scripts/spec reject` (the session-band spec Approve and Deny
-buttons) write the same line with `gate: "spec"`, `action: "approve"` or `"deny"`, outcome
+`scripts/spec approve` and `scripts/spec reject` (run by the root session, or by the session-band
+spec Approve and Deny buttons) write the same line with `gate: "spec"`, `action: "approve"` or `"deny"`, outcome
 `ok` or `refused`, and `target` as `<folder>/SPEC.md`. Other `spec` commands write nothing.
 
 ## Known limits (document, don't solve)

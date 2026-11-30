@@ -49,6 +49,13 @@ Claude Code guards a session that entered a worktree through `EnterWorktree`, `i
 - Do not create, enter or remove another worktree. To report other branches, use only the `git worktree list` and `git branch -vv` output.
 - If the guard refuses a command, run one plain git command per call. If it refuses again, stop and report the message. Do not use `ExitWorktree` to get past the guard.
 
+## jj workspaces
+- A repo `docs/WORKFLOW.md` with jj workspace rules outranks this section (agent-harness: section `## jj workspaces` and `python3 -m harness.tools.jjws`). In other repos, follow the jj rules in `shared/AGENTS.md`.
+- Never run `jj resolve` without `--list`, because it starts an interactive merge tool.
+- Never push a commit that jj marks as conflicted. Its git tree holds `.jjconflict-*` entries. In agent-harness, push only when `jjws status <name>` shows `"ready": true`.
+- Never force push: no `--force` and no `--force-with-lease`.
+- When a conflict needs a decision about the spec or the contract, stop and send a request to the root session.
+
 ## Limits
 - A task gets at most 3 retries. A spec gets at most 2 integration fixes. After that, the user decides.
 - Classify each failure first: task-local (redispatch with the failure output), contract (back to the critic or the user), environment (stop and report).
