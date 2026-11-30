@@ -2,8 +2,10 @@
 # headroom-doctor: read-only check of the Headroom proxy setup. Prints one line
 # per item and changes nothing. See docs/workflows/headroom-proxy.md.
 #
-# Exit 0 when both proxies answer and this shell is routed if it should be;
-# 1 when a service is down or this shell matched a routing gate but is direct.
+# Exit 0 when both proxies answer, the dashboard loads at 127.0.0.1:8787/hr/,
+# port 8790 is closed, and this shell is routed if it should be; 1 when a
+# service is down, the dashboard is down, 8790 is open, or this shell matched a
+# routing gate but is direct.
 #
 # Run it in the place that matters: a herdr pane, a Herdr app or Paseo terminal, a tmux pane
 # or a plain shell.
@@ -22,6 +24,22 @@ for port in 8787 8788; do
     fail=1
   fi
 done
+
+# Dashboard from the hrdash extension on the 8787 proxy.
+if curl -sf --connect-timeout 0.3 -m 2 -o /dev/null "http://127.0.0.1:8787/hr/"; then
+  line "dashboard" "up"
+else
+  line "dashboard" "DOWN"
+  fail=1
+fi
+
+# The old dashboard server on 8790 is removed. curl exit 7 (refused) or 28
+# (timeout) means closed; any other exit means something answers. No ss: macOS has none.
+curl --connect-timeout 0.3 -m 1 -s -o /dev/null "http://127.0.0.1:8790/"
+case $? in
+  7|28) line "port 8790" "closed" ;;
+  *) line "port 8790" "OPEN"; fail=1 ;;
+esac
 
 # 2. Services: launchd on macOS, systemd user units on Linux.
 if [[ ${OSTYPE:-} == darwin* ]]; then

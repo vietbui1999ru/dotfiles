@@ -98,16 +98,16 @@
       'qmd embed' yourself on a full box for vector search (about 2 GB of models).
   when: not agent_lite | bool
 
-# Headroom CLI, proxy and MCP server (`[all]`), as a uv tool on Python 3.13.
-# The proxies run from the systemd stow package (systemd/.config/systemd/user/
-# headroom-*.service), started by "Enable and start the agent user services" below
-# and bound to 127.0.0.1. Expose them to other machines only through
-# `tailscale serve` (HTTPS, tailnet-only), never as plain HTTP on a LAN address.
-- name: Install Headroom (uv tool)
-  ansible.builtin.command: >-
-    mise x -- uv tool install --python 3.13 "headroom-ai[all]"
-  args:
-    creates: "{{ ansible_env.HOME }}/.local/bin/headroom"
+# Headroom CLI, proxy and MCP server, installed by scripts/headroom-install from
+# the main dotfiles checkout, with the hrdash dashboard extension. The proxies run
+# from the systemd stow package (systemd/.config/systemd/user/headroom-*.service),
+# started by "Enable and start the agent user services" below and bound to
+# 127.0.0.1. Loopback only, no remote access.
+- name: Install Headroom (scripts/headroom-install)
+  ansible.builtin.command:
+    cmd: "{{ ansible_env.HOME }}/dotfiles/scripts/headroom-install"
+  register: agents_headroom_install
+  changed_when: "'headroom-install: installed' in agents_headroom_install.stdout"
   environment:
     PATH: "{{ ansible_env.HOME }}/.local/bin:{{ ansible_env.HOME }}/.local/share/mise/shims:{{ ansible_env.PATH }}"
   when: agents_headroom_enabled | bool
@@ -177,6 +177,27 @@
   become: true
   when: ansible_service_mgr == "systemd"
 
+# The old merged-dashboard server on 8790 is gone. Stop it on every run: the
+# dotfiles role may have pruned the unit link while the process still runs.
+- name: Stop and disable the removed headroom-dash service
+  ansible.builtin.systemd_service:
+    name: headroom-dash.service
+    scope: user
+    state: stopped
+    enabled: false
+  failed_when: false
+  when:
+    - agents_headroom_enabled | bool
+    - ansible_service_mgr == "systemd"
+
+- name: Remove the headroom-dash unit link
+  ansible.builtin.file:
+    path: "{{ ansible_env.HOME }}/.config/systemd/user/headroom-dash.service"
+    state: absent
+  when:
+    - agents_headroom_enabled | bool
+    - ansible_service_mgr == "systemd"
+
 - name: Enable and start the agent user services
   ansible.builtin.systemd_service:
     name: "{{ item }}"
@@ -186,9 +207,32 @@
     daemon_reload: true
   loop: >-
     {{ ([] if agent_lite | bool else ['pueued.service'])
-       + (['headroom-proxy.service', 'headroom-zen.service', 'headroom-dash.service']
+       + (['headroom-proxy.service', 'headroom-zen.service']
           if agents_headroom_enabled | bool else []) }}
   when: ansible_service_mgr == "systemd"
+
+# The unit file is not the restart signal: after daemon_reload it names hrdash
+# while the old process still runs. Read the cmdline of the running process.
+- name: Read the command line of the running headroom-proxy
+  ansible.builtin.shell: |
+    pid="$(systemctl --user show -p MainPID --value headroom-proxy.service)"
+    tr '\0' ' ' < "/proc/$pid/cmdline"
+  register: agents_headroom_cmdline
+  changed_when: false
+  failed_when: false
+  when:
+    - agents_headroom_enabled | bool
+    - ansible_service_mgr == "systemd"
+
+- name: Restart headroom-proxy when it lacks the dashboard extension
+  ansible.builtin.systemd_service:
+    name: headroom-proxy.service
+    scope: user
+    state: restarted
+  when:
+    - agents_headroom_enabled | bool
+    - ansible_service_mgr == "systemd"
+    - agents_headroom_install is changed or 'hrdash' not in agents_headroom_cmdline.stdout
 
 # Secrets are never copied by the playbook.
 - name: Remind to copy secrets by hand
