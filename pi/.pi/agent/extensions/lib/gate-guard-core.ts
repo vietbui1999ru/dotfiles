@@ -1,8 +1,8 @@
 // Pure logic for the gate guard extension, with no Pi import, so `bun test` can
 // load it outside a Pi session.
 //
-// The approval gates (scripts/spec approve, scripts/agent-review approve) are the
-// person's decision. Spec approval through harness.tools.spec.record_approval()
+// A worker never runs the approval gates (scripts/spec approve, scripts/agent-review approve).
+// Spec approval through harness.tools.spec.record_approval()
 // belongs to the root session after the critic accepts the spec (agent-harness
 // #106). Every Pi session is a worker, so Pi never calls it. An agent can skip a
 // gate three ways: run approve or record_approval() itself, write

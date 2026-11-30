@@ -75,7 +75,7 @@ Applies to: READMEs, runbooks, commit bodies, code comments, step lists. Not to 
 
 ## Agent workflow
 
-Follow `~/dotfiles/shared/workflow.md`: roles and models, approval words, the flow per issue, limits, commits, safety and context.
+Follow `~/dotfiles/shared/workflow.md`: roles and models, approvals and merges, the flow per issue, limits, commits, safety and context.
 
 ## Skill invocation patterns (for providers without a native skill system)
 
@@ -486,7 +486,7 @@ Agent-safe commands are non-interactive:
 - Edit a lower layer on its own branch, then run `gh stack rebase --upstack`.
   Resolve conflicts with `gh stack rebase --continue` or restore with
   `gh stack rebase --abort`.
-- Merge only with explicit user approval via `gh stack merge --yes`.
+- Never merge. The user merges every PR on GitHub.
 
 `git rerere.enabled=true` and `remote.pushDefault=origin` prevent the rerere
 confirmation and remote-selection prompts. Other stack commands still require

@@ -1,82 +1,42 @@
 ---
 name: approval-workflow
-description: Human approval gate before an agent commits work. Renders diff summary, blocks for y/n/diff input, writes approval token to .agents/approvals/. Invoke before git commit in any task that requires human sign-off.
+description: PR review step before the user merges. Checks the approval record against the spec at the PR head, the verified commit, the branch state and CI, then prints a review summary and asks the user to merge. Never merges. Use before asking the user to merge a PR.
 allowed-tools: "Bash,Read"
 ---
 
 # Approval Workflow
 
-Human gate before an agent commits task work. Never auto-commit without running this skill first.
+The root session runs this PR review step before it asks the user to merge.
 
-## Step 1 — Gather context
+## Inputs
 
-```bash
-REPO=$(git rev-parse --show-toplevel 2>/dev/null) || { echo "Not in git repo"; exit 1; }
-TASK_ID="${1:-UNKNOWN}"   # passed as argument or read from env AGENT_TASK_ID
-SESSION_ID=$(basename "${CLAUDE_SESSION_ID:-unknown}")
-```
+- The PR number.
+- The spec path.
+- The commit that the verification checkpoint read.
 
-## Step 2 — Build diff summary
+## Steps
 
-```bash
-# Files changed vs last commit
-CHANGED=$(git diff --cached --name-only 2>/dev/null || git diff HEAD --name-only)
-FILE_COUNT=$(echo "$CHANGED" | grep -c . 2>/dev/null || echo 0)
-STAT=$(git diff --cached --stat 2>/dev/null || git diff HEAD --stat | tail -1)
-```
+1. Read the PR: `gh pr view <n> --json headRefOid,baseRefName,labels,mergeStateStatus,url`.
+2. Confirm that the approval record matches the spec at the PR head.
+   - The status command reads the spec in the working tree. Run it in a checkout of `headRefOid`, for example the verified detached worktree.
+   - In agent-harness, run `bin/spec status <spec>`.
+   - In dotfiles, run `~/dotfiles/scripts/spec status <spec>`.
+   - A repo `docs/WORKFLOW.md` outranks these commands.
+3. Confirm that `headRefOid` equals the verified commit.
+4. Confirm that the branch is up to date with its base. `mergeStateStatus` must not be `BEHIND` or `UNKNOWN`. Read it again while it is `UNKNOWN`.
+5. Wait for CI: `gh pr checks <n> --watch --required`. Never hide stderr.
+6. Print a summary block with these items:
+   - the PR URL
+   - the head commit
+   - the spec status line
+   - the CI result
+   - the tier label
+   - whether the PR needs a full human review (`tier:sensitive`)
+7. When every check passes, ask the user to review and merge the PR on GitHub. When a check fails, report it and stop.
 
-## Step 3 — Present to human
+## Rules
 
-Print clearly formatted approval request:
-
-```
-╔══════════════════════════════════════════════╗
-║           AGENT COMMIT APPROVAL REQUEST       ║
-╠══════════════════════════════════════════════╣
-║ Agent:   <session-id>                        ║
-║ Task:    <task-id>                           ║
-║ Files:   <N> files changed                  ║
-╠══════════════════════════════════════════════╣
-║ Summary: <git diff --stat output>           ║
-╚══════════════════════════════════════════════╝
-
-Files changed:
-  <list each changed file>
-
-Approve this commit? [y = approve / n = reject / d = show full diff]:
-```
-
-## Step 4 — Handle response
-
-**If `y` (approve):**
-```bash
-mkdir -p "${REPO}/.agents/approvals"
-echo "{\"approved_at\": \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\", \"approver\": \"human\", \"session\": \"${SESSION_ID}\"}" \
-  > "${REPO}/.agents/approvals/${TASK_ID}.approved"
-echo "✓ Approved. Agent may now commit."
-```
-
-**If `n` (reject):**
-```bash
-mkdir -p "${REPO}/.agents/approvals"
-echo "{\"rejected_at\": \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\", \"reason\": \"${REASON:-no reason given}\"}" \
-  > "${REPO}/.agents/approvals/${TASK_ID}.rejected"
-echo "✗ Rejected. Agent must not commit. Reason logged."
-```
-Then ask: "What should the agent do instead?" and relay that as instructions.
-
-**If `d` (diff):**
-Run `git diff --cached` (or `git diff HEAD`) and show it, then re-prompt with y/n.
-
-## Step 5 — Post-approval commit gate
-
-After writing the approval token, the agent's commit should verify:
-```bash
-[[ -f "${REPO}/.agents/approvals/${TASK_ID}.approved" ]] || { echo "No approval token — aborting commit"; exit 1; }
-```
-
-## Notes
-
-- If `.agents/` doesn't exist in the repo, skip approval token writing — just get explicit y/n confirmation and print the result.
-- The approval token is keyed by task ID so multiple agents can have independent approvals.
-- Approval tokens are NOT deleted after commit — they serve as an audit trail.
+- Never merge.
+- Never enable auto-merge.
+- Never approve a spec.
+- Never write approval tokens.

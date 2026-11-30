@@ -1,0 +1,64 @@
+{
+  "spec": "docs/specs/2026-11-30-agent-approved-specs.md",
+  "planner": "root",
+  "budget": {
+    "retries_per_task": 3,
+    "fix_tasks_per_spec": 2
+  },
+  "stub": {
+    "owner": "orchestrator",
+    "paths": [
+      "docs/specs/2026-11-30-agent-approved-specs*"
+    ],
+    "note": "the stub holds the approved spec and this plan; the ACs use existing tests and greps, so no contract test or signature is added"
+  },
+  "tasks": [
+    {
+      "id": "t1",
+      "goal": "Implement the spec 'Design' items 1, 2, 3, 4, 9, 10 and 11: the grill-me, vendor.json and verify-spec replacements, the full rewrite of shared/skills/approval-workflow/SKILL.md as the PR review step, the gate-guard comment and BLOCK_REASON strings, the gate-guard-core comment, and the scripts/spec line 383 message. Change no code beyond those strings.",
+      "scope": [
+        "shared/skills/grill-me/SKILL.md",
+        "shared/skills/approval-workflow/SKILL.md",
+        "shared/skills/verify-spec/SKILL.md",
+        "shared/skills/vendor.json",
+        "pi/.pi/agent/extensions/gate-guard.ts",
+        "pi/.pi/agent/extensions/lib/gate-guard-core.ts",
+        "scripts/spec"
+      ],
+      "context": [
+        "docs/specs/2026-11-30-agent-approved-specs.md",
+        "shared/workflow.md"
+      ],
+      "depends_on": [],
+      "acs": [
+        "AC-1",
+        "AC-3",
+        "AC-4"
+      ]
+    },
+    {
+      "id": "t2",
+      "goal": "Implement the spec 'Design' items 5, 6, 7, 8 and 12: the '## jj workspaces' section of 5 bullets in shared/workflow.md, the two shared/AGENTS.md replacements, the agent-review.md and agent-review-cross-worktree-plan.md replacements, and the README.md 'Spec loop' edits.",
+      "scope": [
+        "shared/workflow.md",
+        "shared/AGENTS.md",
+        "docs/workflows/agent-review.md",
+        "docs/workflows/agent-review-cross-worktree-plan.md",
+        "README.md"
+      ],
+      "context": [
+        "docs/specs/2026-11-30-agent-approved-specs.md"
+      ],
+      "depends_on": [],
+      "acs": [
+        "AC-5"
+      ]
+    }
+  ],
+  "integration": {
+    "acs": [
+      "AC-2",
+      "AC-6"
+    ]
+  }
+}

@@ -34,7 +34,7 @@
     {
       "name": "grill-me",
       "upstream": { "repo": "mattpocock/skills", "path": "skills/productivity/grill-me/SKILL.md", "sha": "fcf0071560d32913c9d4f820e0d7ca467c881619" },
-      "notes": "Fork: relaxed mode, SPEC.md output with verify lines, stop for human approval."
+      "notes": "Fork: relaxed mode, SPEC.md output with verify lines, stop for the spec critic."
     },
     {
       "name": "improve-codebase-architecture",
