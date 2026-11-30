@@ -9,8 +9,8 @@ Pi writes the code and reads the local material.
   sections below say.
 - **Local retrieval.** Codebase exploration, `rg`/`fd` searches, reading modules,
   short reports. Pi answers from the repository and the local knowledge base.
-- **Review.** Adversarial second opinions on a diff, through the delegate-pi
-  council and review dispatches.
+- **Review.** Adversarial second opinions on a diff, through delegate-pi
+  review dispatches.
 
 ## Tools
 
