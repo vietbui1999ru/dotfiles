@@ -16,18 +16,6 @@ fi
 
 model=""
 case "$mode:$selector" in
-  council:acceptance-criteria)
-    model="${PI_COUNCIL_ACCEPTANCE_MODEL:-${PI_COUNCIL_DEFAULT_MODEL:-${PI_MODEL:-}}}"
-    ;;
-  council:code-quality)
-    model="${PI_COUNCIL_CODE_QUALITY_MODEL:-${PI_COUNCIL_DEFAULT_MODEL:-${PI_MODEL:-}}}"
-    ;;
-  council:style)
-    model="${PI_COUNCIL_STYLE_MODEL:-${PI_COUNCIL_DEFAULT_MODEL:-${PI_MODEL:-}}}"
-    ;;
-  council:security)
-    model="${PI_COUNCIL_SECURITY_MODEL:-${PI_COUNCIL_DEFAULT_MODEL:-${PI_MODEL:-}}}"
-    ;;
   delegate:high)
     model="${PI_DELEGATE_HIGH_MODEL:-${PI_MODEL:-}}"
     ;;

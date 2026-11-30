@@ -1,12 +1,12 @@
 ---
 name: delegate-pi
-description: Delegate a task or review to pi-coding-agent subprocess. Use for cross-vendor adversarial review, parallel open-model coding delegation, or quick council checks. Trigger when user says "delegate to pi", "pi review this", "council via pi", or when applied-ai.md rules call for a quick council check before irreversible decisions.
+description: Delegate a task or review to pi-coding-agent subprocess. Use for cross-vendor adversarial review or parallel open-model coding delegation. Trigger when user says "delegate to pi" or "pi review this".
 allowed-tools: "Bash"
 ---
 
 # Delegate Pi
 
-Routes work to the `pi` CLI as a subprocess. Four modes: **council** (adversarial review), **delegate** (async coding task via pueue), **pane** (interactive watched handoff), **subagent** (synchronous bounded task).
+Routes work to the `pi` CLI as a subprocess. Three modes: **delegate** (async coding task via pueue), **pane** (interactive watched handoff), **subagent** (synchronous bounded task).
 
 ---
 
@@ -14,59 +14,9 @@ Routes work to the `pi` CLI as a subprocess. Four modes: **council** (adversaria
 
 | Mode | When | Command pattern |
 |---|---|---|
-| **council** | Architectural decisions, security changes, irreversible ops | Sync `pi -p` — short prompt, four cross-vendor voices, one of them a security veto |
 | **delegate** | Long coding task, parallel with current work | Async via `pueue` — fire and continue, wait later |
 | **pane** | Watched implementation, benefits from mid-run correction | Interactive pane via `scripts/pane-handoff` |
 | **subagent** | Bounded research or transformation, result needed now | Sync `pi -p` — structured output format |
-
----
-
-## Council Mode (diff gate via bin/council)
-
-Use before committing to architectural decisions, security-relevant changes, or irreversible operations.
-
-Council mode is a thin wrapper, `pi-council.sh`, over the unified `bin/council` engine. It evaluates a working diff — not a task packet — and is bus-less. The engine handles the three-voice dispatch, parallelism, vote parsing, majority rule, and fail-safe, and `delegate-pi` supplies the cross-vendor evaluator (pi/Codex) through the `COUNCIL_EVALUATOR_CMD` seam. The wrapper adds a fourth voice, `security`, as a veto after the engine has voted.
-
-```bash
-# Evaluate the current working diff against HEAD
-"$HOME/.claude/skills/delegate-pi/pi-council.sh" --diff HEAD
-
-# Evaluate a range (e.g. feature branch vs main)
-"$HOME/.claude/skills/delegate-pi/pi-council.sh" --diff main...HEAD
-
-# Stdin form — pipe a unified diff directly
-git diff main...HEAD | "$HOME/.claude/skills/delegate-pi/pi-council.sh" --diff -
-```
-
-The engine is `${COUNCIL_CMD:-council}`; override it only to point at a different checkout of `bin/council`.
-
-**Output** is a single JSON object on stdout:
-
-```json
-{"mode":"diff","verdict":"PASS|FAIL","votes":[
-  {"dimension":"acceptance-criteria","vote":"PASS|FAIL|ABSTAIN","reason":"..."},
-  {"dimension":"code-quality",       "vote":"PASS|FAIL|ABSTAIN","reason":"..."},
-  {"dimension":"style",              "vote":"PASS|FAIL|ABSTAIN","reason":"..."},
-  {"dimension":"security",           "vote":"PASS|FAIL|ABSTAIN","reason":"..."}
-]}
-```
-
-Read `.verdict` for the gate decision. Read `.votes[].reason` for per-dimension rationale.
-
-**Dimensions and voting:** Three voices — `acceptance-criteria`, `code-quality`, `style` — each get one `pi` call through `pi-router.sh`. Majority rule: verdict is PASS if ≥ 2 dimensions vote PASS; all-ABSTAIN and ties fail-safe to FAIL. The fourth voice, `security` (security and correctness), is a veto rather than a vote: a FAIL turns the verdict to FAIL even when all three voices pass, while a PASS, or an answer that is not a clean vote, leaves the three-voice verdict as it is. Routing is configured in `~/.pi/agent/routing.env`; blank values fall back to Pi's own `~/.pi/agent/settings.json` defaults.
-
-**Voices, models and efforts.** Keep these in step with `claude/.claude/rules/model-routing.md`:
-
-| Voice | Route in `routing.env` | Default model and effort |
-|---|---|---|
-| `acceptance-criteria` | `PI_COUNCIL_ACCEPTANCE_MODEL` | `openai-codex/gpt-6.1-sol:high` |
-| `code-quality` | `PI_COUNCIL_CODE_QUALITY_MODEL` | `opencode-go/deepseek-v4-pro:high` |
-| `style` | `PI_COUNCIL_STYLE_MODEL` | `opencode-go/deepseek-v4-pro:high` |
-| `security` (veto) | `PI_COUNCIL_SECURITY_MODEL` | `opencode-go/glm-5.3:high` |
-
-Every voice runs at `medium` or `high` effort, never above it: the veto has to be cheap enough to run on every diff, and a council is one call per voice. The wrapper's test, `council-veto.test.sh`, stubs the engine and the security voice and makes no model calls.
-
-**Why a cross-vendor evaluator matters:** Different training lineages surface different blind spots. A Codex evaluator will catch issues that Claude-family reviewers normalize away, and vice versa. The engine's majority rule makes that disagreement structurally load-bearing — a single dissenting dimension cannot override two passing ones, but two dissenting dimensions will fail the gate.
 
 ---
 
@@ -91,7 +41,7 @@ For long tasks that run in the background while you continue work.
 
 Agents queue Pi only through `pi-dispatch`, spelled as above: the literal absolute path, unquoted, as the whole Bash command. Claude's sandbox exempts it by that literal text only; `$HOME/...`, `~/...`, a relative path, an env prefix or a chained second command leave it sandboxed, where the pueue socket is unreachable. Raw `pueue add`, `pueue kill`, `pueue clean` and `pi-queue` are the person's commands.
 
-pi-dispatch builds the pueue task: it generates a fresh slug from the task file name (11 characters plus a 4-hex suffix), labels the task with it, passes `--session-id pueue-<slug>`, reads the task text inside the task, and runs `pi-view` under `pi-sandbox`. `--cwd` must be an existing linked worktree at `<repo>/.claude/worktrees/<name>` on a branch other than `main` or `master`: agent-review snapshots only the run's working directory, so a Pi run started in the main checkout that edits a worktree it made itself leaves no review. Never ask Pi to create its own worktree. Parallel tasks that edit code each get their own worktree; name each worktree's branch within 16 characters. `--model` must be in Pi's `enabledModels`, or pass `--tier high|medium|low`. Council and subagent modes are synchronous, not pueue dispatches: keep `--no-session` there and never add `--session-id`.
+pi-dispatch builds the pueue task: it generates a fresh slug from the task file name (11 characters plus a 4-hex suffix), labels the task with it, passes `--session-id pueue-<slug>`, reads the task text inside the task, and runs `pi-view` under `pi-sandbox`. `--cwd` must be an existing linked worktree at `<repo>/.claude/worktrees/<name>` on a branch other than `main` or `master`: agent-review snapshots only the run's working directory, so a Pi run started in the main checkout that edits a worktree it made itself leaves no review. Never ask Pi to create its own worktree. Parallel tasks that edit code each get their own worktree; name each worktree's branch within 16 characters. `--model` must be in Pi's `enabledModels`, or pass `--tier high|medium|low`. Subagent mode is synchronous, not a pueue dispatch: keep `--no-session` there and never add `--session-id`.
 
 pi-dispatch starts every task's command with `scripts/pi-view`. When the dispatch comes from a herdr pane, it opens a pane that streams the run's transcript beside Claude's own pane, and reports `working` and then `done` or `blocked` to herdr. Outside herdr it simply runs Pi. Either way it exits with Pi's exit code. The session-band mod still tracks the task, because its command keeps `pi --model` and `--session-id`. Every pane is named after its task (`pi#184 pi-panes-958d`), so panes can be told apart at a glance.
 
@@ -116,7 +66,7 @@ Claude owns verification. When the dispatched run settles — exit 0 or not — 
 | medium | `PI_DELEGATE_MEDIUM_MODEL` from `~/.pi/agent/routing.env` |
 | low | `PI_DELEGATE_LOW_MODEL` from `~/.pi/agent/routing.env` |
 
-Default routes: high=`opencode-go/deepseek-v4.1-flash:high`, medium=`opencode-go/deepseek-v4.1-flash:low`, low=`opencode-go/deepseek-v4.1-flash:off`. Delegated implementation is pure coding, so it uses the low tiers and low effort. `opencode-go/claude-haiku-5-5:off` (`PI_LIGHT_MODEL`) runs fetch, explore and mechanical tasks only, never implementation or coding. Keep its thinking off: pi-lens and context-mode add unsaved messages to each request, which breaks Claude's signed thinking from the second turn with a 400 "thinking block is bound to a different conversation". The high tier (`openai-codex/gpt-6.1-sol:high`, `opencode-go/deepseek-v4-pro:high`, and `opencode-go/glm-5.3:high` for the security veto) is reserved for council voices and second or third adversarial reviews. These match the tiers in `claude/.claude/rules/model-routing.md`; change both together. Check an ID with `pi --list-models <name>` before adding it. The opencode-go catalogue (`~/.pi/agent/models-store.json`) has no `medium` thinking level for `deepseek-v4.1-flash`, `deepseek-v4-pro` or `glm-5.3`, and Pi raises an unsupported level to the next supported one, so `:medium` silently ran at `high` (found 2026-11-04 from session logs). Use `:low` for medium effort on these models; `deepseek-v4-pro` has no level below `high`. Note: `--fallback-models` requires a custom extension (not built-in). Without it, assign model per task at dispatch time.
+Default routes: high=`opencode-go/deepseek-v4.1-flash:high`, medium=`opencode-go/deepseek-v4.1-flash:low`, low=`opencode-go/deepseek-v4.1-flash:off`. Delegated implementation is pure coding, so it uses the low tiers and low effort. `opencode-go/claude-haiku-5-5:off` (`PI_LIGHT_MODEL`) runs fetch, explore and mechanical tasks only, never implementation or coding. Keep its thinking off: pi-lens and context-mode add unsaved messages to each request, which breaks Claude's signed thinking from the second turn with a 400 "thinking block is bound to a different conversation". The high tier (`openai-codex/gpt-6.1-sol:high`, `opencode-go/deepseek-v4-pro:high`, `opencode-go/glm-5.3:high`) is reserved for second or third adversarial reviews. These match the tiers in `claude/.claude/rules/model-routing.md`; change both together. Check an ID with `pi --list-models <name>` before adding it. The opencode-go catalogue (`~/.pi/agent/models-store.json`) has no `medium` thinking level for `deepseek-v4.1-flash`, `deepseek-v4-pro` or `glm-5.3`, and Pi raises an unsupported level to the next supported one, so `:medium` silently ran at `high` (found 2026-11-04 from session logs). Use `:low` for medium effort on these models; `deepseek-v4-pro` has no level below `high`. Note: `--fallback-models` requires a custom extension (not built-in). Without it, assign model per task at dispatch time.
 
 ---
 
@@ -226,9 +176,8 @@ srt -c pi   # Anthropic Sandbox Runtime wraps pi
 
 ## Output Handling
 
-1. For council mode: parse the engine JSON — read `.verdict` for the gate result and `.votes[].reason` for per-dimension rationale. No manual synthesis needed; the engine applies majority rule.
-2. For delegate mode: `<home>/dotfiles/scripts/pi-dispatch log <id>` gives full stdout. Parse for deliverables (files, diffs, summaries).
-3. For subagent mode: validate output format before trusting. Pi has no schema enforcement.
+1. For delegate mode: `<home>/dotfiles/scripts/pi-dispatch log <id>` gives full stdout. Parse for deliverables (files, diffs, summaries).
+2. For subagent mode: validate output format before trusting. Pi has no schema enforcement.
 
 ---
 
