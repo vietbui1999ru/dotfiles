@@ -1,0 +1,5 @@
+Metadata-Version: 2.4
+Name: hrdash
+Version: 0.1.0
+Summary: Headroom proxy extension that serves the merged dashboard at /hr
+Requires-Python: >=3.13

@@ -1,0 +1,7 @@
+pyproject.toml
+hrdash/__init__.py
+hrdash.egg-info/PKG-INFO
+hrdash.egg-info/SOURCES.txt
+hrdash.egg-info/dependency_links.txt
+hrdash.egg-info/entry_points.txt
+hrdash.egg-info/top_level.txt
