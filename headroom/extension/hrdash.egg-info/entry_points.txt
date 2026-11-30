@@ -1,2 +1,0 @@
-[headroom.proxy_extension]
-hrdash = hrdash:install
