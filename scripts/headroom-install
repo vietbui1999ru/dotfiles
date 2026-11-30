@@ -40,7 +40,8 @@ if [ "$git_dir" != "$common_dir" ]; then
 fi
 
 ext="$DOTFILES/headroom/extension"
-probe_code='import importlib.metadata as m, hrdash; print(m.version("headroom-ai")); print(hrdash.__file__)'
+# The probe prints the resolved path, so a symlinked DOTFILES still matches.
+probe_code='import importlib.metadata as m, os, hrdash; print(m.version("headroom-ai")); print(os.path.realpath(hrdash.__file__))'
 probe=""
 if py="$(uv tool dir)/headroom-ai/bin/python" && [ -x "$py" ]; then
   probe="$("$py" -c "$probe_code" 2>/dev/null)" || probe=""
@@ -48,8 +49,9 @@ fi
 cur_version="$(printf '%s\n' "$probe" | sed -n 1p)"
 cur_file="$(printf '%s\n' "$probe" | sed -n 2p)"
 if [ "$cur_version" = "$HEADROOM_VERSION" ]; then
+  ext_real="$(cd "$ext" 2>/dev/null && pwd -P)" || ext_real="$ext"
   case "$cur_file" in
-    "$ext"/*) exit 0 ;;
+    "$ext"/* | "$ext_real"/*) exit 0 ;;
   esac
 fi
 

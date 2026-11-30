@@ -220,6 +220,8 @@
   register: agents_headroom_cmdline
   changed_when: false
   failed_when: false
+  # Read-only probe: it also runs in --check mode, so the restart condition has a value.
+  check_mode: false
   when:
     - agents_headroom_enabled | bool
     - ansible_service_mgr == "systemd"
@@ -232,7 +234,7 @@
   when:
     - agents_headroom_enabled | bool
     - ansible_service_mgr == "systemd"
-    - agents_headroom_install is changed or 'hrdash' not in agents_headroom_cmdline.stdout
+    - agents_headroom_install is changed or 'hrdash' not in (agents_headroom_cmdline.stdout | default(''))
 
 # Secrets are never copied by the playbook.
 - name: Remind to copy secrets by hand
