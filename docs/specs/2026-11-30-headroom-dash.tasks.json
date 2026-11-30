@@ -1,0 +1,69 @@
+{
+  "spec": "docs/specs/2026-11-30-headroom-dash.md",
+  "planner": "root",
+  "budget": {
+    "retries_per_task": 3,
+    "fix_tasks_per_spec": 2
+  },
+  "stub": {
+    "owner": "orchestrator",
+    "paths": [
+      "docs/specs/2026-11-30-headroom-dash*",
+      "scripts/tests/test_headroom_dash.py"
+    ],
+    "note": "the stub holds the spec, the plan and the contract tests of AC-1, AC-2, AC-3, AC-5, AC-6 and AC-7 (scripts/tests/test_headroom_dash.py). Workers do not edit any test file. The docstring of the Installer test class gives the probe contract of scripts/headroom-install"
+  },
+  "tasks": [
+    {
+      "id": "t1",
+      "goal": "Write the hrdash proxy extension and the install script (spec Design items 1, 2 and 3). headroom/extension/pyproject.toml: a minimal setuptools project named hrdash, version 0.1.0, requires-python >=3.13, no dependencies (starlette comes from headroom-ai), packages = [\"hrdash\"], and `[project.entry-points.\"headroom.proxy_extension\"]` with exactly `hrdash = \"hrdash:install\"`. headroom/extension/hrdash/__init__.py: `install(app, config)` imports `from starlette.staticfiles import StaticFiles` inside the function, resolves the dashboard as Path(__file__).resolve().parents[2] / \"dashboard\", and calls exactly `app.mount(\"/hr\", StaticFiles(directory=str(dashboard), html=True), name=\"hrdash\")`; no other app call, no middleware, no fail_closed. scripts/headroom-install (mode 0755, bash, set -euo pipefail, shellcheck clean): options --dry-run and --help; DOTFILES defaults to $HOME/dotfiles; HEADROOM_EXTRAS defaults to all; it refuses with exit 1 and a message on stderr when `git -C \"$DOTFILES\" rev-parse --path-format=absolute --git-dir --git-common-dir` prints two different paths, or fails; this check runs before anything else, also with --dry-run. Then it probes the tool env with exactly one call `\"$(uv tool dir)/headroom-ai/bin/python\" -c CODE`, where CODE prints two lines: importlib.metadata.version(\"headroom-ai\") and hrdash.__file__ (a missing python or a failing probe means not installed). When the version is 0.45.0 and the hrdash path is under \"$DOTFILES/headroom/extension\", it exits 0 and prints nothing about an install. Otherwise it runs (or with --dry-run only prints, quoted with printf %q) `uv tool install --reinstall --python 3.13 \"headroom-ai[$HEADROOM_EXTRAS]==0.45.0\" --with-editable \"$DOTFILES/headroom/extension\"`, and after a real install it prints the line `headroom-install: installed`. Keep the pin in one variable at the top. AC-3 (live_proxy) installs headroom-ai from PyPI into a temp dir and starts a proxy; run it and report that it ran, not skipped, with its output. Do not edit tests or any file outside scope",
+      "scope": [
+        "headroom/extension/**",
+        "scripts/headroom-install"
+      ],
+      "context": [
+        "docs/specs/2026-11-30-headroom-dash.md",
+        "scripts/tests/test_headroom_dash.py",
+        "headroom/dashboard/index.html",
+        "headroom/dashboard/app.js"
+      ],
+      "depends_on": [],
+      "acs": [
+        "AC-1",
+        "AC-2",
+        "AC-3"
+      ]
+    },
+    {
+      "id": "t2",
+      "goal": "Change the units, the ansible role, the doctor and the doc (spec Design items 4 to 9). Units: headroom-proxy.service ExecStart and com.vietbui.headroom-proxy.plist ProgramArguments add `--proxy-extension hrdash` as two arguments; both plists (proxy and zen) add `--host 127.0.0.1` as two arguments; the zen unit and plist load no extension. Delete systemd/.config/systemd/user/headroom-dash.service and launchd/Library/LaunchAgents/com.vietbui.headroom-dash.plist with git rm. Replace each `tailscale serve` comment in units, plists and the role with: loopback only, no remote access. Ansible role ansible/roles/agents/tasks/main.yml: replace the task `Install Headroom (uv tool)` with a task that runs `{{ ansible_env.HOME }}/dotfiles/scripts/headroom-install` (same PATH environment and `when: agents_headroom_enabled | bool`), registers its result, and sets `changed_when: \"'headroom-install: installed' in <reg>.stdout\"`; no `uv tool install` text may stay in the role. Before the `Enable and start the agent user services` task, add in this order: a task that stops and disables headroom-dash.service (systemd_service, scope user, state stopped, enabled false, failed_when: false, no when that tests a stat or exists; it may keep `when: ansible_service_mgr == \"systemd\"`), then a task that removes `{{ ansible_env.HOME }}/.config/systemd/user/headroom-dash.service` with ansible.builtin.file state absent. Remove headroom-dash.service from the service loop. After the loop, add a command task that reads `systemctl --user show -p MainPID --value headroom-proxy.service` and then `/proc/<MainPID>/cmdline` (tr '\\0' ' '), with changed_when false and failed_when false, registered; then a task that restarts headroom-proxy.service (systemd_service state restarted, scope user) when the install register changed or the probe stdout does not contain hrdash, under the same headroom and systemd guards. Doctor scripts/headroom-doctor: add the check `dashboard` (curl -sf --connect-timeout 0.3 -m 2 -o /dev/null http://127.0.0.1:8787/hr/ succeeds: `up`, else `DOWN` and fail=1) and the check `port 8790` (curl --connect-timeout 0.3 -m 1 -s -o /dev/null http://127.0.0.1:8790/; exit 7 or 28 means `closed`; any other exit prints `OPEN` and sets fail=1), on Linux and macOS alike, no ss for this check. Print each with the existing line helper so the label starts the line. Update the header comment. Doc docs/workflows/headroom-proxy.md: describe the extension, scripts/headroom-install, the /hr/ URL and the removal of 8790; the Mac install line becomes `HEADROOM_EXTRAS=proxy,pytorch-mps scripts/headroom-install`; replace `uv tool upgrade headroom-ai` with: change the pin in scripts/headroom-install; add a Mac section in STE with the launchctl steps of spec Design item 9. Write the doc steps in STE (read ~/repos/agent-harness/dotfiles/shared/style/ste.md first). Check AC-4 with its git grep and run AC-8. Do not edit tests or any file outside scope",
+      "scope": [
+        "systemd/.config/systemd/user/headroom-*.service",
+        "launchd/Library/LaunchAgents/com.vietbui.headroom-*.plist",
+        "ansible/roles/agents/tasks/main.yml",
+        "scripts/headroom-doctor",
+        "docs/workflows/headroom-proxy.md"
+      ],
+      "context": [
+        "docs/specs/2026-11-30-headroom-dash.md",
+        "scripts/tests/test_headroom_dash.py",
+        "scripts/headroom-doctor",
+        "ansible/roles/agents/tasks/main.yml",
+        "docs/workflows/headroom-proxy.md"
+      ],
+      "depends_on": [],
+      "acs": [
+        "AC-4",
+        "AC-5",
+        "AC-6",
+        "AC-7"
+      ]
+    }
+  ],
+  "integration": {
+    "acs": [
+      "AC-8",
+      "AC-9"
+    ]
+  }
+}

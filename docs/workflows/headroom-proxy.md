@@ -10,12 +10,16 @@ too.
 
 | Piece | What it does |
 | --- | --- |
-| `launchd/.../com.vietbui.headroom-proxy.plist` | Proxy on `127.0.0.1:8787` for Claude Code (Anthropic) and Codex. Codex traffic from a ChatGPT login is detected and forwarded to `chatgpt.com/backend-api/codex`. |
+| `launchd/.../com.vietbui.headroom-proxy.plist` | Proxy on `127.0.0.1:8787` for Claude Code (Anthropic) and Codex. It loads the `hrdash` extension. Codex traffic from a ChatGPT login is detected and forwarded to `chatgpt.com/backend-api/codex`. |
 | `launchd/.../com.vietbui.headroom-zen.plist` | Proxy on `127.0.0.1:8788` for the OpenCode Go subscription (`opencode-go`). Both the OpenAI-style and the Anthropic-style upstreams point at Zen Go, because one proxy has a single upstream per API style. |
 | `systemd/.config/systemd/user/headroom-proxy.service`, `headroom-zen.service` | The same two proxies as systemd user units on Linux, stowed from the `systemd` package. The agents role enables and starts them, with `Restart=always` and logs in the journal. |
 | `zsh/.zsh/headroom.zsh` | On macOS, in herdr panes (`HERDR_ENV=1`), Herdr app terminals (`HC_TERMINAL_ID` set) and Paseo terminals (`PASEO_TERMINAL_ID` set), when 8787 answers `/livez` at shell start: exports `ANTHROPIC_BASE_URL` and `ENABLE_TOOL_SEARCH=true`, and wraps `codex` with `-c openai_base_url=...`. On Linux every shell matches while the user's own `headroom-proxy` unit is active and owns the 8787 socket, so herdr, tmux and plain SSH are all routed. Plain terminals on macOS are untouched. |
+| `headroom/extension/` | The `hrdash` extension. It mounts `headroom/dashboard/` at `/hr/` on the 8787 proxy. The 8788 proxy loads no extension. |
+| `scripts/headroom-install` | Installs Headroom, pinned, with the extension, from the main dotfiles checkout. Run it again after a pin change. |
 | `scripts/pi-headroom-models` | Writes the `opencode-go` entry of Pi's machine-local `~/.pi/agent/models.json` so Pi uses 8788. `off` removes it. |
-| `scripts/headroom-doctor` | Read-only check: both ports, the unit state, which gate this shell matched, the two Claude Code variables, the `codex` wrapper and Pi's route. Exits 1 when a service is down or a routed shell is not routed. |
+| `scripts/headroom-doctor` | Read-only check: both ports, the dashboard at `/hr/`, that port 8790 is closed, the unit state, which gate this shell matched, the two Claude Code variables, the `codex` wrapper and Pi's route. Exits 1 when a service or the dashboard is down, port 8790 is open, or a routed shell is not routed. |
+
+Both proxies bind `127.0.0.1` only. There is no remote access to any Headroom port.
 
 Both services run in `cache` mode, which keeps earlier turns frozen so provider
 prompt caching still hits. `HEADROOM_BEACON=off` stops the anonymous usage
@@ -54,6 +58,7 @@ upload. `HEADROOM_TELEMETRY=off` is avoided because it also turns off the local
 ```sh
 cd ~/dotfiles && ./scripts/restow.sh    # links herdr's config too
 stow -R launchd     # links the two plists into ~/Library/LaunchAgents
+HEADROOM_EXTRAS=proxy,pytorch-mps scripts/headroom-install
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.vietbui.headroom-proxy.plist
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.vietbui.headroom-zen.plist
 ~/dotfiles/scripts/pi-headroom-models
@@ -71,7 +76,7 @@ the install, because its own proxy holds the port.
 ~/dotfiles/scripts/bootstrap-ubuntu.sh --agent
 ```
 
-The agents role installs Headroom as a uv tool on full agent boxes, stows the
+The agents role runs `scripts/headroom-install` on full agent boxes, stows the
 `systemd` package into `~/.config/systemd/user`, enables linger so the units keep running
 without a login session, and starts them. It also points Pi at the Zen proxy.
 Logs go to the journal instead of `/tmp`. The 4 GB Raspberry Pi class box
@@ -107,26 +112,49 @@ command codex                        # one Codex session without the proxy
 New panes pick the routing up at shell start; panes opened while the proxy was
 down stay direct until reopened.
 
-## Merged dashboard (macOS)
+## Merged dashboard
 
-Each proxy serves its own dashboard (`http://127.0.0.1:8787/dashboard` and
-`:8788/dashboard`). `headroom/dashboard/` is one page over both, at
-**http://127.0.0.1:8790**: a card per proxy (requests by provider, compression,
-tokens saved, cache hit rate and busts), a combined card that sums this boot's
-numbers, and lifetime totals. Lifetime is shown once, because both proxies write
-the same `~/.headroom/proxy_savings.json`; summing it would double-count.
+The merged dashboard is at **http://127.0.0.1:8787/hr/**. It shows a card per
+proxy (requests by provider, compression, tokens saved, cache hit rate and
+busts), a combined card that sums this boot's numbers, and lifetime totals.
+Lifetime is shown once, because both proxies write the same
+`~/.headroom/proxy_savings.json`. Summing it would double-count.
 
-The page fetches each proxy's `/stats` from the browser. The proxies allow the
-page's `http://127.0.0.1:8790` origin through CORS but refuse a page opened from
-disk (Origin `null`), so `com.vietbui.headroom-dash` serves the folder with
-`python3 -m http.server`. It serves the main checkout's copy, so changes go live
-after merge and pull.
+The `hrdash` extension serves the folder `headroom/dashboard/` from the 8787
+proxy. The page reads `127.0.0.1:8788/stats` from the browser, and the proxy
+allows loopback origins through CORS. Each proxy keeps its own `/dashboard`.
 
-```sh
-cd ~/dotfiles && stow -R launchd
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.vietbui.headroom-dash.plist
-open http://127.0.0.1:8790
-```
+The separate server on port 8790 is removed. No unit or plist serves that port.
+`scripts/headroom-doctor` fails when 8790 is open.
+
+`scripts/headroom-install` installs the extension in editable mode from the main
+checkout, so a change to `headroom/dashboard/` goes live after merge and pull.
+It refuses a linked worktree.
+
+## Move a Mac from the 8790 dashboard
+
+Do these steps once on a Mac that ran `com.vietbui.headroom-dash`.
+
+1. Stop the old server.
+   ```sh
+   launchctl bootout gui/$(id -u)/com.vietbui.headroom-dash
+   ```
+2. Remove the link of the old plist.
+   ```sh
+   rm ~/Library/LaunchAgents/com.vietbui.headroom-dash.plist
+   ```
+3. Pull the dotfiles and install Headroom with the extension.
+   ```sh
+   cd ~/dotfiles && git pull && HEADROOM_EXTRAS=proxy,pytorch-mps scripts/headroom-install
+   ```
+4. Stop the two proxies, then start them again.
+   ```sh
+   launchctl bootout gui/$(id -u)/com.vietbui.headroom-proxy
+   launchctl bootout gui/$(id -u)/com.vietbui.headroom-zen
+   launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.vietbui.headroom-proxy.plist
+   launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.vietbui.headroom-zen.plist
+   ```
+5. Run `scripts/headroom-doctor`. The lines `dashboard` and `port 8790` show `up` and `closed`.
 
 ## Kompress on the Apple GPU (macOS)
 
@@ -137,7 +165,7 @@ Metal Performance Shaders instead. That needs PyTorch in Headroom's tool
 environment:
 
 ```sh
-mise x -- uv tool install --force --python 3.13 "headroom-ai[proxy,pytorch-mps]"
+HEADROOM_EXTRAS=proxy,pytorch-mps scripts/headroom-install
 ```
 
 The Linux units do not set the backend: MPS does not exist there, so they run the
@@ -152,5 +180,5 @@ first start ever also downloads the PyTorch weights. If the MPS check fails at l
 falls back to ONNX CPU on its own. The "UNEXPECTED" weight keys logged at load
 are the unused pretraining head and are harmless.
 
-Upgrade with `uv tool upgrade headroom-ai`, which keeps the extras recorded at
-install.
+To upgrade Headroom, change the pin in `scripts/headroom-install`. Then run the
+script again with the same `HEADROOM_EXTRAS`.

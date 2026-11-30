@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# Install headroom-ai with the hrdash extension into the uv tool env.
+set -euo pipefail
+
+HEADROOM_VERSION="0.45.0"
+
+usage() {
+  cat <<'USAGE'
+Usage: headroom-install [--dry-run] [--help]
+
+Install headroom-ai (pinned) with the hrdash extension from the main checkout.
+
+Environment:
+  DOTFILES         main checkout (default: $HOME/dotfiles)
+  HEADROOM_EXTRAS  headroom-ai extras (default: all)
+USAGE
+}
+
+dry_run=0
+for arg in "$@"; do
+  case "$arg" in
+    --dry-run) dry_run=1 ;;
+    -h | --help) usage; exit 0 ;;
+    *) echo "headroom-install: unknown option: $arg" >&2; usage >&2; exit 2 ;;
+  esac
+done
+
+DOTFILES="${DOTFILES:-$HOME/dotfiles}"
+HEADROOM_EXTRAS="${HEADROOM_EXTRAS:-all}"
+
+if ! dirs="$(git -C "$DOTFILES" rev-parse --path-format=absolute --git-dir --git-common-dir 2>/dev/null)"; then
+  echo "headroom-install: $DOTFILES is not a git checkout" >&2
+  exit 1
+fi
+git_dir="$(printf '%s\n' "$dirs" | sed -n 1p)"
+common_dir="$(printf '%s\n' "$dirs" | sed -n 2p)"
+if [ "$git_dir" != "$common_dir" ]; then
+  echo "headroom-install: $DOTFILES is a linked worktree; use the main checkout" >&2
+  exit 1
+fi
+
+ext="$DOTFILES/headroom/extension"
+# The probe prints the resolved path, so a symlinked DOTFILES still matches.
+probe_code='import importlib.metadata as m, os, hrdash; print(m.version("headroom-ai")); print(os.path.realpath(hrdash.__file__))'
+probe=""
+if py="$(uv tool dir)/headroom-ai/bin/python" && [ -x "$py" ]; then
+  probe="$("$py" -c "$probe_code" 2>/dev/null)" || probe=""
+fi
+cur_version="$(printf '%s\n' "$probe" | sed -n 1p)"
+cur_file="$(printf '%s\n' "$probe" | sed -n 2p)"
+if [ "$cur_version" = "$HEADROOM_VERSION" ]; then
+  ext_real="$(cd "$ext" 2>/dev/null && pwd -P)" || ext_real="$ext"
+  case "$cur_file" in
+    "$ext"/* | "$ext_real"/*) exit 0 ;;
+  esac
+fi
+
+cmd=(uv tool install --reinstall --python 3.13 "headroom-ai[$HEADROOM_EXTRAS]==$HEADROOM_VERSION" --with-editable "$ext")
+if [ "$dry_run" -eq 1 ]; then
+  printf '%q ' "${cmd[@]}"
+  printf '\n'
+  exit 0
+fi
+"${cmd[@]}"
+echo "headroom-install: installed"

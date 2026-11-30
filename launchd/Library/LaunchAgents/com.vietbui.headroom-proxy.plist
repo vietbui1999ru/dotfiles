@@ -3,7 +3,7 @@
 <!--
   Shared Headroom compression proxy for Claude Code and Codex (ChatGPT login is
   detected and forwarded to chatgpt.com). herdr, Herdr app and Paseo shells route to it via
-  zsh/.zsh/headroom.zsh. See docs/workflows/headroom-proxy.md.
+  zsh/.zsh/headroom.zsh. Loopback only, no remote access. See docs/workflows/headroom-proxy.md.
 -->
 <plist version="1.0">
 <dict>
@@ -13,10 +13,14 @@
   <array>
     <string>/Users/vietquocbui/.local/bin/headroom</string>
     <string>proxy</string>
+    <string>--host</string>
+    <string>127.0.0.1</string>
     <string>--port</string>
     <string>8787</string>
     <string>--mode</string>
     <string>cache</string>
+    <string>--proxy-extension</string>
+    <string>hrdash</string>
   </array>
   <key>EnvironmentVariables</key>
   <dict>
