@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 branch: issue/335-agent-approved-specs
 work_type: improvement
 issue: 335
