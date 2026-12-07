@@ -1,0 +1,211 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# ── topics for cht.sh fzf picker ──────────────────────────────────────
+cht_topics=(
+  bash zsh fish
+  tmux git curl wget
+  rg fd fzf jq awk sed grep xargs
+  python python3 ruby perl php
+  go rust c cpp java kotlin swift
+  javascript typescript nodejs
+  lua vim nvim
+  docker docker-compose kubectl helm
+  terraform ansible
+  ssh openssl gpg
+  make cmake
+  systemd cron
+  mysql postgres sqlite redis
+  nginx apache
+)
+
+# ── sources ───────────────────────────────────────────────────────────
+# Local sources first; cht.sh is online and last because it is often down.
+sources=(
+  "dedoc    offline DevDocs (language/library API docs)"
+  "tldr     community simplified man pages (local cache)"
+  "man      local man page"
+  "cht.sh   online: stackoverflow answers + cheatsheets"
+)
+
+CHT_TIMEOUT=5
+
+# ── helpers ───────────────────────────────────────────────────────────
+# pick PROMPT [ITEM...]: choose one item; with no items, read them from stdin.
+pick() {
+  local prompt=$1; shift
+  { if [ "$#" -gt 0 ]; then printf '%s\n' "$@"; else cat; fi; } | fzf \
+    --prompt="$prompt " \
+    --height=50% \
+    --border=rounded \
+    --layout=reverse \
+    --bind 'change:first'
+}
+
+view() {
+  local file=$1 ft=${2:-text}
+  if command -v nvim >/dev/null 2>&1; then
+    nvim -R \
+      +'setlocal buftype=nofile bufhidden=wipe noswapfile nomodifiable nowrap nonumber norelativenumber signcolumn=no' \
+      +"setlocal filetype=${ft}" \
+      "$file"
+  elif command -v less >/dev/null 2>&1; then
+    less -FRX "$file"
+  else
+    cat "$file"
+  fi
+  rm -f "$file"
+}
+
+guess_ft() {
+  case $1 in
+    bash*|zsh*|fish*) printf 'sh' ;;
+    python*) printf 'python' ;;
+    ruby*)   printf 'ruby' ;;
+    go*)     printf 'go' ;;
+    rust*)   printf 'rust' ;;
+    js*|javascript*|node*) printf 'javascript' ;;
+    typescript*) printf 'typescript' ;;
+    lua*)    printf 'lua' ;;
+    c|c/*)   printf 'c' ;;
+    cpp*|c++*) printf 'cpp' ;;
+    java/*)  printf 'java' ;;
+    kotlin*) printf 'kotlin' ;;
+    docker*) printf 'dockerfile' ;;
+    kubectl*|helm*) printf 'yaml' ;;
+    terraform*) printf 'hcl' ;;
+    *) printf 'text' ;;
+  esac
+}
+
+contains_cht_topic() {
+  local item=$1 t
+  for t in "${cht_topics[@]}"; do [[ $t == "$item" ]] && return 0; done
+  return 1
+}
+
+# ── source handlers ───────────────────────────────────────────────────
+# show_* functions view a result and return 1 when there is nothing to show,
+# so one-shot mode can chain them. do_* functions are the interactive pickers.
+
+mktmp()  { mktemp "${TMPDIR:-/tmp}/tmux-cht.XXXXXX"; }
+notice() { { printf '\n  [%s]\n\n  Press enter...' "$*" >/dev/tty && IFS= read -r _ </dev/tty; } 2>/dev/null || printf 'tmux-cht: %s\n' "$*" >&2; }
+ask()    { printf '%s' "$1" >/dev/tty; IFS= read -r REPLY </dev/tty || REPLY=""; }
+
+# show_dedoc DOCSET [QUERY...]: pick a page (all pages without QUERY), view it.
+show_dedoc() {
+  local docset=$1 page tmp; shift
+  page=$(dedoc ss "$docset" "$@" --porcelain 2>/dev/null | pick "${docset}>") || return 1
+  tmp=$(mktmp)
+  { printf '# dedoc: %s %s\n# :q to quit, / to search\n\n' "$docset" "$page"
+    dedoc open "$docset" "$page"; } >"$tmp" 2>/dev/null || { rm -f "$tmp"; return 1; }
+  view "$tmp" text
+}
+
+# show_chtsh TOPIC[/QUERY]: online, so it has a short timeout.
+show_chtsh() {
+  local choice=$1 tmp
+  tmp=$(mktmp)
+  if ! { printf '# cht.sh/%s\n# :q to quit, / to search\n\n' "$choice"
+         curl -fsSL --max-time "$CHT_TIMEOUT" "https://cht.sh/${choice// /+}?T"; } >"$tmp" 2>/dev/null \
+     || [ "$(grep -c . "$tmp")" -le 3 ]; then
+    rm -f "$tmp"; return 1
+  fi
+  view "$tmp" "$(guess_ft "$choice")"
+}
+
+# show_tldr CMD: local tldr cache first, then raw pages from GitHub.
+show_tldr() {
+  local cmd=$1 page=${1// /-} content="" platform tmp
+  command -v tldr >/dev/null 2>&1 && { content=$(tldr "$page" 2>/dev/null) || content=""; }
+  for platform in common osx linux; do
+    [ -n "$content" ] && break
+    content=$(curl -fsSL --max-time "$CHT_TIMEOUT" \
+      "https://raw.githubusercontent.com/tldr-pages/tldr/main/pages/${platform}/${page}.md" 2>/dev/null) || content=""
+  done
+  [ -n "$content" ] || return 1
+  tmp=$(mktmp)
+  printf '# tldr: %s\n# :q to quit, / to search\n\n%s\n' "$cmd" "$content" >"$tmp"
+  view "$tmp" markdown
+}
+
+# show_cmd LABEL FT CMD...: view the output of a local doc command (man, go doc, pydoc).
+show_cmd() {
+  local label=$1 ft=$2 body tmp; shift 2
+  body=$("$@" 2>/dev/null | col -bx) || body=""
+  [ -n "$body" ] || return 1
+  tmp=$(mktmp)
+  printf '# %s\n# :q to quit, / to search\n\n%s\n' "$label" "$body" >"$tmp"
+  view "$tmp" "$ft"
+}
+
+do_dedoc() {
+  command -v dedoc >/dev/null 2>&1 \
+    || { notice 'dedoc not installed: cargo install dedoc; dedoc fetch; dedoc download <docset>'; return 0; }
+  local docsets docset
+  docsets=$(dedoc ls -l --porcelain 2>/dev/null) || docsets=""
+  [ -n "$docsets" ] || { notice 'no local docsets: dedoc fetch; dedoc download <docset>'; return 0; }
+  while docset=$(printf '%s\n' "$docsets" | pick 'docset>'); do
+    while show_dedoc "$docset"; do :; done
+  done
+}
+
+do_chtsh() {
+  local choice
+  choice=$(pick 'cht.sh>' "${cht_topics[@]}") || return 0
+  if contains_cht_topic "$choice"; then
+    ask "$choice query (enter for overview): "
+    [ -n "$REPLY" ] && choice="${choice}/${REPLY}"
+  fi
+  show_chtsh "$choice" || notice "cht.sh failed or timed out (${CHT_TIMEOUT}s) for: $choice; try dedoc, tldr or man"
+}
+
+do_tldr() {
+  ask 'tldr command: '; [ -n "$REPLY" ] || return 0
+  show_tldr "$REPLY" || notice "no tldr page for: $REPLY; try dedoc or man"
+}
+
+do_man() {
+  ask 'man command (e.g. git-worktree, curl, 5 crontab): '; [ -n "$REPLY" ] || return 0
+  # shellcheck disable=SC2086
+  show_cmd "man: $REPLY" man man $REPLY || notice "no man page for: $REPLY"
+}
+
+# ── one-shot mode ─────────────────────────────────────────────────────
+# tmux-cht TOPIC [QUERY...]: try local sources first, cht.sh last.
+# Chain: dedoc docset named TOPIC -> go doc / pydoc -> tldr -> man -> cht.sh.
+oneshot() {
+  local topic=$1 docset; shift
+  local query="$*"
+  if command -v dedoc >/dev/null 2>&1; then
+    docset=$(dedoc ls -l --porcelain 2>/dev/null | grep -m1 -E "^${topic}(~|$)" || true)
+    [ -n "$docset" ] && show_dedoc "$docset" "$@" && return 0
+  fi
+  if [ -n "$query" ]; then
+    case $topic in
+      go)      show_cmd "go doc $query" go go doc "$@" && return 0 ;;
+      python*) show_cmd "pydoc $query" text python3 -m pydoc "$query" && return 0 ;;
+    esac
+  else
+    show_tldr "$topic" && return 0
+    show_cmd "man: $topic" man man "$topic" && return 0
+  fi
+  show_chtsh "${topic}${query:+/$query}" && return 0
+  notice "nothing found for: $topic${query:+ $query}"
+}
+
+if [ "$#" -gt 0 ]; then
+  oneshot "$@"
+  exit 0
+fi
+
+# ── interactive loop ──────────────────────────────────────────────────
+while true; do
+  src=$(pick 'source>' "${sources[@]}") || break
+  case ${src%% *} in
+    dedoc)  do_dedoc ;;
+    tldr)   do_tldr ;;
+    man)    do_man ;;
+    cht.sh) do_chtsh ;;
+  esac
+done
