@@ -44,20 +44,26 @@ pick() {
     --bind 'change:first'
 }
 
-# view FILE: show FILE in a new tmux window, in copy-mode at the top.
-# Leaving copy-mode (q) closes the window. Outside tmux, print FILE.
-# The popup exits after it opens the window, so the window is visible.
+# view FILE: show FILE in copy-mode at the top, inside the current popup.
+# copy-mode does not work in a popup, so the doc pane lives in a small
+# detached session, and a nested client attaches to it here. Leaving
+# copy-mode (q) ends that session and returns to the picker. Outside tmux,
+# print FILE.
 view() {
-  local file=$1 old name
+  local file=$1 old name rows cols sess="cht-doc-$$" socket=${TMUX:-}; socket=${socket%%,*}
   if [ -z "${TMUX:-}" ]; then plain "$file"; rm -f "$file"; return 0; fi
   # tmux expands formats such as #(cmd) in -n, so keep only safe characters.
   name=$(head -1 "$file" | sed 's/^# //' | tr -cd 'A-Za-z0-9 ._:/~+-' | cut -c1-30)
+  read -r rows cols < <(stty size </dev/tty)
   # history-limit applies when a pane is created; raise it only for this pane.
   old=$(tmux show -gv history-limit)
   tmux set -g history-limit "$DOC_HISTORY"
-  tmux new-window -n "$name" "$(printf '%q --pager %q' "$SELF" "$file")"
+  tmux new-session -d -s "$sess" -n "$name" -x "$cols" -y "$rows" \
+    "$(printf '%q --pager %q' "$SELF" "$file")"
   tmux set -g history-limit "$old"
-  exit 0
+  tmux set -t "$sess" status off
+  # Unset TMUX so tmux allows the nested client; -S keeps the same server.
+  env -u TMUX tmux -S "$socket" attach -t "$sess" >/dev/null 2>&1 || true
 }
 
 # plain FILE: print FILE without C0, DEL or C1 control characters (keeps tab
@@ -68,7 +74,7 @@ plain() {
     $_ = decode("UTF-8", $_); s/[\x00-\x08\x0B-\x1F\x7F-\x9F]//g; print' "$1"
 }
 
-# pager_pane FILE: runs inside the doc window.
+# pager_pane FILE: runs inside the doc pane of the nested session.
 pager_pane() {
   plain "$1"; rm -f "$1"
   # copy-mode copies the grid when it starts, so let tmux read all output first.
@@ -146,7 +152,7 @@ do_dedoc() {
   docsets=$(dedoc ls -l --porcelain 2>/dev/null) || docsets=""
   [ -n "$docsets" ] || { notice 'no local docsets: dedoc fetch; dedoc download <docset>'; return 0; }
   while docset=$(printf '%s\n' "$docsets" | pick 'docset>'); do
-    show_dedoc "$docset" || true
+    while show_dedoc "$docset"; do :; done
   done
 }
 
