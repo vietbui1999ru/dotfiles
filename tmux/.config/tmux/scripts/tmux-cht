@@ -60,9 +60,13 @@ view() {
   exit 0
 }
 
-# plain FILE: print FILE without control characters (keeps tab and newline).
-# Docs can come from the network; this blocks terminal escape sequences.
-plain() { LC_ALL=C tr -d '\000-\010\013-\037\177' <"$1"; }
+# plain FILE: print FILE without C0, DEL or C1 control characters (keeps tab
+# and newline). Docs can come from the network; this blocks escape sequences.
+# Invalid UTF-8 bytes become U+FFFD, so a raw 0x9B (8-bit CSI) cannot get out.
+plain() {
+  perl -MEncode -ne 'BEGIN { binmode STDOUT, ":encoding(UTF-8)" }
+    $_ = decode("UTF-8", $_); s/[\x00-\x08\x0B-\x1F\x7F-\x9F]//g; print' "$1"
+}
 
 # pager_pane FILE: runs inside the doc window.
 pager_pane() {
