@@ -29,6 +29,8 @@ sources=(
 )
 
 CHT_TIMEOUT=5
+DOC_HISTORY=100000
+SELF=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")
 
 # ── helpers ───────────────────────────────────────────────────────────
 # pick PROMPT [ITEM...]: choose one item; with no items, read them from stdin.
@@ -42,40 +44,29 @@ pick() {
     --bind 'change:first'
 }
 
+# view FILE: show FILE in a new tmux window, in copy-mode at the top.
+# Leaving copy-mode (q) closes the window. Outside tmux, print FILE.
+# The popup exits after it opens the window, so the window is visible.
 view() {
-  local file=$1 ft=${2:-text}
-  if command -v nvim >/dev/null 2>&1; then
-    nvim -R \
-      +'setlocal buftype=nofile bufhidden=wipe noswapfile nomodifiable nowrap nonumber norelativenumber signcolumn=no' \
-      +"setlocal filetype=${ft}" \
-      "$file"
-  elif command -v less >/dev/null 2>&1; then
-    less -FRX "$file"
-  else
-    cat "$file"
-  fi
-  rm -f "$file"
+  local file=$1 old name
+  if [ -z "${TMUX:-}" ]; then cat "$file"; rm -f "$file"; return 0; fi
+  name=$(head -1 "$file" | sed 's/^# //' | cut -c1-30)
+  # history-limit applies when a pane is created; raise it only for this pane.
+  old=$(tmux show -gv history-limit)
+  tmux set -g history-limit "$DOC_HISTORY"
+  tmux new-window -n "$name" "$(printf '%q --pager %q' "$SELF" "$file")"
+  tmux set -g history-limit "$old"
+  exit 0
 }
 
-guess_ft() {
-  case $1 in
-    bash*|zsh*|fish*) printf 'sh' ;;
-    python*) printf 'python' ;;
-    ruby*)   printf 'ruby' ;;
-    go*)     printf 'go' ;;
-    rust*)   printf 'rust' ;;
-    js*|javascript*|node*) printf 'javascript' ;;
-    typescript*) printf 'typescript' ;;
-    lua*)    printf 'lua' ;;
-    c|c/*)   printf 'c' ;;
-    cpp*|c++*) printf 'cpp' ;;
-    java/*)  printf 'java' ;;
-    kotlin*) printf 'kotlin' ;;
-    docker*) printf 'dockerfile' ;;
-    kubectl*|helm*) printf 'yaml' ;;
-    terraform*) printf 'hcl' ;;
-    *) printf 'text' ;;
-  esac
+# pager_pane FILE: runs inside the doc window.
+pager_pane() {
+  cat "$1"; rm -f "$1"
+  # copy-mode copies the grid when it starts, so let tmux read all output first.
+  sleep 0.2
+  tmux copy-mode -t "$TMUX_PANE"
+  tmux send-keys -t "$TMUX_PANE" -X history-top
+  while [ "$(tmux display -p -t "$TMUX_PANE" '#{pane_in_mode}')" = 1 ]; do sleep 0.3; done
 }
 
 contains_cht_topic() {
@@ -97,21 +88,21 @@ show_dedoc() {
   local docset=$1 page tmp; shift
   page=$(dedoc ss "$docset" "$@" --porcelain 2>/dev/null | pick "${docset}>") || return 1
   tmp=$(mktmp)
-  { printf '# dedoc: %s %s\n# :q to quit, / to search\n\n' "$docset" "$page"
+  { printf '# dedoc: %s %s\n# q to close, / to search\n\n' "$docset" "$page"
     dedoc open "$docset" "$page"; } >"$tmp" 2>/dev/null || { rm -f "$tmp"; return 1; }
-  view "$tmp" text
+  view "$tmp"
 }
 
 # show_chtsh TOPIC[/QUERY]: online, so it has a short timeout.
 show_chtsh() {
   local choice=$1 tmp
   tmp=$(mktmp)
-  if ! { printf '# cht.sh/%s\n# :q to quit, / to search\n\n' "$choice"
+  if ! { printf '# cht.sh/%s\n# q to close, / to search\n\n' "$choice"
          curl -fsSL --max-time "$CHT_TIMEOUT" "https://cht.sh/${choice// /+}?T"; } >"$tmp" 2>/dev/null \
      || [ "$(grep -c . "$tmp")" -le 3 ]; then
     rm -f "$tmp"; return 1
   fi
-  view "$tmp" "$(guess_ft "$choice")"
+  view "$tmp"
 }
 
 # show_tldr CMD: local tldr cache first, then raw pages from GitHub.
@@ -125,18 +116,18 @@ show_tldr() {
   done
   [ -n "$content" ] || return 1
   tmp=$(mktmp)
-  printf '# tldr: %s\n# :q to quit, / to search\n\n%s\n' "$cmd" "$content" >"$tmp"
-  view "$tmp" markdown
+  printf '# tldr: %s\n# q to close, / to search\n\n%s\n' "$cmd" "$content" >"$tmp"
+  view "$tmp"
 }
 
-# show_cmd LABEL FT CMD...: view the output of a local doc command (man, go doc, pydoc).
+# show_cmd LABEL CMD...: view the output of a local doc command (man, go doc, pydoc).
 show_cmd() {
-  local label=$1 ft=$2 body tmp; shift 2
+  local label=$1 body tmp; shift
   body=$("$@" 2>/dev/null | col -bx) || body=""
   [ -n "$body" ] || return 1
   tmp=$(mktmp)
-  printf '# %s\n# :q to quit, / to search\n\n%s\n' "$label" "$body" >"$tmp"
-  view "$tmp" "$ft"
+  printf '# %s\n# q to close, / to search\n\n%s\n' "$label" "$body" >"$tmp"
+  view "$tmp"
 }
 
 do_dedoc() {
@@ -146,7 +137,7 @@ do_dedoc() {
   docsets=$(dedoc ls -l --porcelain 2>/dev/null) || docsets=""
   [ -n "$docsets" ] || { notice 'no local docsets: dedoc fetch; dedoc download <docset>'; return 0; }
   while docset=$(printf '%s\n' "$docsets" | pick 'docset>'); do
-    while show_dedoc "$docset"; do :; done
+    show_dedoc "$docset" || true
   done
 }
 
@@ -168,7 +159,7 @@ do_tldr() {
 do_man() {
   ask 'man command (e.g. git-worktree, curl, 5 crontab): '; [ -n "$REPLY" ] || return 0
   # shellcheck disable=SC2086
-  show_cmd "man: $REPLY" man man $REPLY || notice "no man page for: $REPLY"
+  show_cmd "man: $REPLY" man $REPLY || notice "no man page for: $REPLY"
 }
 
 # ── one-shot mode ─────────────────────────────────────────────────────
@@ -183,16 +174,21 @@ oneshot() {
   fi
   if [ -n "$query" ]; then
     case $topic in
-      go)      show_cmd "go doc $query" go go doc "$@" && return 0 ;;
-      python*) show_cmd "pydoc $query" text python3 -m pydoc "$query" && return 0 ;;
+      go)      show_cmd "go doc $query" go doc "$@" && return 0 ;;
+      python*) show_cmd "pydoc $query" python3 -m pydoc "$query" && return 0 ;;
     esac
   else
     show_tldr "$topic" && return 0
-    show_cmd "man: $topic" man man "$topic" && return 0
+    show_cmd "man: $topic" man "$topic" && return 0
   fi
   show_chtsh "${topic}${query:+/$query}" && return 0
   notice "nothing found for: $topic${query:+ $query}"
 }
+
+if [ "${1:-}" = --pager ]; then
+  pager_pane "$2"
+  exit 0
+fi
 
 if [ "$#" -gt 0 ]; then
   oneshot "$@"
