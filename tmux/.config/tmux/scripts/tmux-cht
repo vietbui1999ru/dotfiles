@@ -49,8 +49,9 @@ pick() {
 # The popup exits after it opens the window, so the window is visible.
 view() {
   local file=$1 old name
-  if [ -z "${TMUX:-}" ]; then cat "$file"; rm -f "$file"; return 0; fi
-  name=$(head -1 "$file" | sed 's/^# //' | cut -c1-30)
+  if [ -z "${TMUX:-}" ]; then plain "$file"; rm -f "$file"; return 0; fi
+  # tmux expands formats such as #(cmd) in -n, so keep only safe characters.
+  name=$(head -1 "$file" | sed 's/^# //' | tr -cd 'A-Za-z0-9 ._:/~+-' | cut -c1-30)
   # history-limit applies when a pane is created; raise it only for this pane.
   old=$(tmux show -gv history-limit)
   tmux set -g history-limit "$DOC_HISTORY"
@@ -59,9 +60,17 @@ view() {
   exit 0
 }
 
+# plain FILE: print FILE without C0, DEL or C1 control characters (keeps tab
+# and newline). Docs can come from the network; this blocks escape sequences.
+# Invalid UTF-8 bytes become U+FFFD, so a raw 0x9B (8-bit CSI) cannot get out.
+plain() {
+  perl -MEncode -ne 'BEGIN { binmode STDOUT, ":encoding(UTF-8)" }
+    $_ = decode("UTF-8", $_); s/[\x00-\x08\x0B-\x1F\x7F-\x9F]//g; print' "$1"
+}
+
 # pager_pane FILE: runs inside the doc window.
 pager_pane() {
-  cat "$1"; rm -f "$1"
+  plain "$1"; rm -f "$1"
   # copy-mode copies the grid when it starts, so let tmux read all output first.
   sleep 0.2
   tmux copy-mode -t "$TMUX_PANE"
