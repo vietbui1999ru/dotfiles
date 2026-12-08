@@ -34,14 +34,20 @@ SELF=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}
 
 # ── helpers ───────────────────────────────────────────────────────────
 # pick PROMPT [ITEM...]: choose one item; with no items, read them from stdin.
+# Callers can set PICK_QUERY (start query) and PICK_ARGS (extra fzf options)
+# as locals; bash scoping makes them visible here.
+PICK_QUERY=""
+PICK_ARGS=()
 pick() {
   local prompt=$1; shift
   { if [ "$#" -gt 0 ]; then printf '%s\n' "$@"; else cat; fi; } | fzf \
     --prompt="$prompt " \
+    --query="$PICK_QUERY" \
     --height=50% \
     --border=rounded \
     --layout=reverse \
-    --bind 'change:first'
+    --bind 'change:first' \
+    "${PICK_ARGS[@]}"
 }
 
 # view FILE: show FILE in copy-mode at the top, inside the current popup.
@@ -90,17 +96,69 @@ contains_cht_topic() {
   return 1
 }
 
+# ── context of the pane that opened tmux-cht ──────────────────────────
+# ORIGIN_PANE: the pane under the popup. CHT_WORD: the first word of the
+# newest tmux buffer, if it is at most WORD_MAX_AGE seconds old.
+ORIGIN_PANE=""
+CHT_WORD=""
+WORD_MAX_AGE=300
+load_context() {
+  [ -n "${TMUX:-}" ] || return 0
+  local created
+  ORIGIN_PANE=$(tmux display -p '#{pane_id}' 2>/dev/null) || ORIGIN_PANE=""
+  [[ $ORIGIN_PANE =~ ^%[0-9]+$ ]] || ORIGIN_PANE=""
+  created=$(tmux list-buffers -F '#{buffer_created}' 2>/dev/null | awk 'NR==1') || created=""
+  [[ $created =~ ^[0-9]+$ ]] && [ $(( $(date +%s) - created )) -le "$WORD_MAX_AGE" ] || return 0
+  CHT_WORD=$(tmux show-buffer 2>/dev/null | awk 'NR==1 && match($0, /[A-Za-z0-9_.:\/-]+/) {
+    print substr($0, RSTART, (RLENGTH > 60 ? 60 : RLENGTH)) }') || CHT_WORD=""
+}
+
+# project_docsets: docset names for the project around $PWD (the popup
+# starts in the folder of the pane). Stops at the repo root or $HOME.
+project_docsets() {
+  local dir=$PWD
+  while [ -n "$dir" ]; do
+    [ -e "$dir/go.mod" ] && echo go
+    [ -e "$dir/Cargo.toml" ] && echo rust
+    [ -e "$dir/package.json" ] && printf '%s\n' typescript javascript node
+    [ -e "$dir/pyproject.toml" ] || [ -e "$dir/requirements.txt" ] || [ -e "$dir/setup.py" ] && echo python
+    [ -e "$dir/Gemfile" ] && echo ruby
+    [ -e "$dir/CMakeLists.txt" ] && printf '%s\n' cpp c
+    [ -e "$dir/Dockerfile" ] && echo docker
+    compgen -G "$dir/*.tf" >/dev/null && echo terraform
+    [ -e "$dir/.git" ] || [ "$dir" = "$HOME" ] && break
+    dir=${dir%/*}
+  done
+  return 0
+}
+
+# order_docsets: read docset names on stdin; print project docsets first.
+order_docsets() {
+  local all p
+  all=$(cat)
+  { for p in $(project_docsets); do
+      printf '%s\n' "$all" | grep -E "^${p}(~|$)" || true
+    done
+    printf '%s\n' "$all"; } | awk 'NF && !seen[$0]++'
+}
+
 # ── source handlers ───────────────────────────────────────────────────
 # show_* functions view a result and return 1 when there is nothing to show,
 # so one-shot mode can chain them. do_* functions are the interactive pickers.
 
 mktmp()  { mktemp "${TMPDIR:-/tmp}/tmux-cht.XXXXXX"; }
 notice() { { printf '\n  [%s]\n\n  Press enter...' "$*" >/dev/tty && IFS= read -r _ </dev/tty; } 2>/dev/null || printf 'tmux-cht: %s\n' "$*" >&2; }
-ask()    { printf '%s' "$1" >/dev/tty; IFS= read -r REPLY </dev/tty || REPLY=""; }
+# ask PROMPT: read a line into REPLY. CHT_WORD is pre-filled (editable) once;
+# CHT_WORD is then cleared so it does not fill the next prompt too.
+ask() {
+  local word=$CHT_WORD; CHT_WORD=""
+  IFS= read -e -r -p "$1" -i "$word" REPLY </dev/tty >/dev/tty 2>&1 || REPLY=""
+}
 
 # show_dedoc DOCSET [QUERY...]: pick a page (all pages without QUERY), view it.
 show_dedoc() {
-  local docset=$1 page tmp; shift
+  local docset=$1 page tmp PICK_QUERY=""; shift
+  [ "$#" -eq 0 ] && { PICK_QUERY=$CHT_WORD; CHT_WORD=""; }
   page=$(dedoc ss "$docset" "$@" --porcelain 2>/dev/null | pick "${docset}>") || return 1
   tmp=$(mktmp)
   { printf '# dedoc: %s %s\n# q to close, / to search\n\n' "$docset" "$page"
@@ -149,7 +207,7 @@ do_dedoc() {
   command -v dedoc >/dev/null 2>&1 \
     || { notice 'dedoc not installed: cargo install dedoc; dedoc fetch; dedoc download <docset>'; return 0; }
   local docsets docset
-  docsets=$(dedoc ls -l --porcelain 2>/dev/null) || docsets=""
+  docsets=$(dedoc ls -l --porcelain 2>/dev/null | order_docsets) || docsets=""
   [ -n "$docsets" ] || { notice 'no local docsets: dedoc fetch; dedoc download <docset>'; return 0; }
   while docset=$(printf '%s\n' "$docsets" | pick 'docset>'); do
     while show_dedoc "$docset"; do :; done
@@ -204,6 +262,8 @@ if [ "${1:-}" = --pager ]; then
   pager_pane "$2"
   exit 0
 fi
+
+load_context
 
 if [ "$#" -gt 0 ]; then
   oneshot "$@"
