@@ -22,14 +22,24 @@ cht_topics=(
 # ── sources ───────────────────────────────────────────────────────────
 # Local sources first; cht.sh is online and last because it is often down.
 sources=(
-  "dedoc    offline DevDocs (language/library API docs)"
-  "tldr     community simplified man pages (local cache)"
-  "man      local man page"
-  "cht.sh   online: stackoverflow answers + cheatsheets"
+  "recent     docs you opened, newest first (ctrl-b: bookmark)"
+  "bookmarks  saved docs (ctrl-d: remove)"
+  "dedoc      offline DevDocs (language/library API docs)"
+  "tldr       community simplified man pages (local cache)"
+  "man        local man page"
+  "cht.sh     online: stackoverflow answers + cheatsheets"
 )
 
 CHT_TIMEOUT=5
 DOC_HISTORY=100000
+
+# History and bookmarks: one record per line, "source<TAB>arg...".
+STATE_DIR=${XDG_STATE_HOME:-$HOME/.local/state}/tmux-cht
+HIST_FILE=$STATE_DIR/history
+BOOK_FILE=$STATE_DIR/bookmarks
+HIST_MAX=500
+# PENDING_REC: record of the doc about to be shown; view() saves it.
+PENDING_REC=""
 SELF=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")
 
 # ── helpers ───────────────────────────────────────────────────────────
@@ -57,6 +67,7 @@ pick() {
 # print FILE.
 view() {
   local file=$1 old name rows cols sess="cht-doc-$$" socket=${TMUX:-}; socket=${socket%%,*}
+  [ -z "$PENDING_REC" ] || add_history "$PENDING_REC"
   if [ -z "${TMUX:-}" ]; then plain "$file"; rm -f "$file"; return 0; fi
   # tmux expands formats such as #(cmd) in -n, so keep only safe characters.
   name=$(head -1 "$file" | sed 's/^# //' | tr -cd 'A-Za-z0-9 ._:/~+-' | cut -c1-30)
@@ -68,8 +79,39 @@ view() {
     "$(printf '%q --pager %q' "$SELF" "$file")"
   tmux set -g history-limit "$old"
   tmux set -t "$sess" status off
+  tmux set -t "$sess" @cht_rec "$PENDING_REC"
   # Unset TMUX so tmux allows the nested client; -S keeps the same server.
   env -u TMUX tmux -S "$socket" attach -t "$sess" >/dev/null 2>&1 || true
+}
+
+# ── history and bookmarks ─────────────────────────────────────────────
+# rec SOURCE ARG...: print a record. Tabs and newlines in ARGs become spaces.
+rec() {
+  local a out=() IFS=$'\t'
+  for a; do out+=("${a//[$'\t\n']/ }"); done
+  printf '%s' "${out[*]}"
+}
+
+# add_history REC: append REC; keep the newest HIST_MAX lines.
+add_history() {
+  mkdir -p "$STATE_DIR"
+  printf '%s\n' "$1" >>"$HIST_FILE"
+  if [ "$(wc -l <"$HIST_FILE")" -gt $((HIST_MAX * 2)) ]; then
+    tail -n "$HIST_MAX" "$HIST_FILE" >"$HIST_FILE.tmp" && mv "$HIST_FILE.tmp" "$HIST_FILE"
+  fi
+}
+
+# newest_first FILE: lines of FILE, newest first, without duplicates.
+newest_first() { awk '{ a[NR] = $0 } END { for (i = NR; i > 0; i--) if (!s[a[i]]++) print a[i] }' "$1"; }
+
+# bookmark REC / unbookmark REC: add or remove one exact line.
+bookmark() {
+  mkdir -p "$STATE_DIR"; touch "$BOOK_FILE"
+  grep -qxF -- "$1" "$BOOK_FILE" || printf '%s\n' "$1" >>"$BOOK_FILE"
+}
+unbookmark() {
+  [ -f "$BOOK_FILE" ] || return 0
+  { grep -vxF -- "$1" "$BOOK_FILE" || true; } >"$BOOK_FILE.tmp" && mv "$BOOK_FILE.tmp" "$BOOK_FILE"
 }
 
 # plain FILE: print FILE without C0, DEL or C1 control characters (keeps tab
@@ -160,6 +202,13 @@ show_dedoc() {
   local docset=$1 page tmp PICK_QUERY=""; shift
   [ "$#" -eq 0 ] && { PICK_QUERY=$CHT_WORD; CHT_WORD=""; }
   page=$(dedoc ss "$docset" "$@" --porcelain 2>/dev/null | pick "${docset}>") || return 1
+  open_dedoc "$docset" "$page"
+}
+
+# open_dedoc DOCSET PAGE: view one dedoc page (also used to reopen a record).
+open_dedoc() {
+  local docset=$1 page=$2 tmp PENDING_REC
+  PENDING_REC=$(rec dedoc "$docset" "$page")
   tmp=$(mktmp)
   { printf '# dedoc: %s %s\n# q to close, / to search\n\n' "$docset" "$page"
     dedoc open "$docset" "$page"; } >"$tmp" 2>/dev/null || { rm -f "$tmp"; return 1; }
@@ -168,7 +217,8 @@ show_dedoc() {
 
 # show_chtsh TOPIC[/QUERY]: online, so it has a short timeout.
 show_chtsh() {
-  local choice=$1 tmp
+  local choice=$1 tmp PENDING_REC
+  PENDING_REC=$(rec cht "$choice")
   tmp=$(mktmp)
   if ! { printf '# cht.sh/%s\n# q to close, / to search\n\n' "$choice"
          curl -fsSL --max-time "$CHT_TIMEOUT" "https://cht.sh/${choice// /+}?T"; } >"$tmp" 2>/dev/null \
@@ -180,7 +230,8 @@ show_chtsh() {
 
 # show_tldr CMD: local tldr cache first, then raw pages from GitHub.
 show_tldr() {
-  local cmd=$1 page=${1// /-} content="" platform tmp
+  local cmd=$1 page=${1// /-} content="" platform tmp PENDING_REC
+  PENDING_REC=$(rec tldr "$cmd")
   command -v tldr >/dev/null 2>&1 && { content=$(tldr "$page" 2>/dev/null) || content=""; }
   for platform in common osx linux; do
     [ -n "$content" ] && break
@@ -201,6 +252,51 @@ show_cmd() {
   tmp=$(mktmp)
   printf '# %s\n# q to close, / to search\n\n%s\n' "$label" "$body" >"$tmp"
   view "$tmp"
+}
+
+show_man()   { local PENDING_REC; PENDING_REC=$(rec man "$@");   show_cmd "man: $*" man "$@"; }
+show_godoc() { local PENDING_REC; PENDING_REC=$(rec godoc "$@"); show_cmd "go doc $*" go doc "$@"; }
+show_pydoc() { local PENDING_REC; PENDING_REC=$(rec pydoc "$1"); show_cmd "pydoc $1" python3 -m pydoc "$1"; }
+
+# reopen REC: open a history or bookmark record again.
+reopen() {
+  local src args
+  IFS=$'\t' read -r -a args <<<"$1"
+  src=${args[0]:-}; args=("${args[@]:1}")
+  [ "${#args[@]}" -gt 0 ] || return 1
+  case $src in
+    dedoc) [ "${#args[@]}" -ge 2 ] && open_dedoc "${args[0]}" "${args[1]}" ;;
+    tldr)  show_tldr "${args[0]}" ;;
+    man)   show_man "${args[@]}" ;;
+    godoc) show_godoc "${args[@]}" ;;
+    pydoc) show_pydoc "${args[0]}" ;;
+    cht)   show_chtsh "${args[0]}" ;;
+    *)     return 1 ;;
+  esac
+}
+
+# pick_records PROMPT FILE KEY ACTION: choose a record; KEY runs ACTION on it.
+pick_records() {
+  local self PICK_ARGS
+  self=$(printf '%q' "$SELF")
+  PICK_ARGS=(--header="enter: open   $3: $4" --bind "$3:execute-silent($self --$4 {})+reload($self --list-$2)")
+  [ -s "$(record_file "$2")" ] || { notice "no $2 yet"; return 1; }
+  "$SELF" --list-"$2" | pick "$1"
+}
+
+# record_file NAME: the file for "history" or "bookmarks".
+record_file() { if [ "$1" = history ]; then printf '%s' "$HIST_FILE"; else printf '%s' "$BOOK_FILE"; fi; }
+
+do_recent() {
+  local line
+  line=$(pick_records 'recent>' history ctrl-b bookmark) || return 0
+  reopen "$line" || notice "could not open: $line"
+}
+
+do_bookmarks() {
+  local line
+  line=$(pick_records 'bookmark>' bookmarks ctrl-d unbookmark) || return 0
+  reopen "$line" || notice "could not open: $line"
 }
 
 do_dedoc() {
@@ -232,7 +328,7 @@ do_tldr() {
 do_man() {
   ask 'man command (e.g. git-worktree, curl, 5 crontab): '; [ -n "$REPLY" ] || return 0
   # shellcheck disable=SC2086
-  show_cmd "man: $REPLY" man $REPLY || notice "no man page for: $REPLY"
+  show_man $REPLY || notice "no man page for: $REPLY"
 }
 
 # ── one-shot mode ─────────────────────────────────────────────────────
@@ -247,21 +343,25 @@ oneshot() {
   fi
   if [ -n "$query" ]; then
     case $topic in
-      go)      show_cmd "go doc $query" go doc "$@" && return 0 ;;
-      python*) show_cmd "pydoc $query" python3 -m pydoc "$query" && return 0 ;;
+      go)      show_godoc "$@" && return 0 ;;
+      python*) show_pydoc "$query" && return 0 ;;
     esac
   else
     show_tldr "$topic" && return 0
-    show_cmd "man: $topic" man "$topic" && return 0
+    show_man "$topic" && return 0
   fi
   show_chtsh "${topic}${query:+/$query}" && return 0
   notice "nothing found for: $topic${query:+ $query}"
 }
 
-if [ "${1:-}" = --pager ]; then
-  pager_pane "$2"
-  exit 0
-fi
+# ── helper commands (called by the doc pane and by fzf key bindings) ──
+case ${1:-} in
+  --pager)          pager_pane "$2"; exit 0 ;;
+  --list-history)   [ ! -f "$HIST_FILE" ] || newest_first "$HIST_FILE"; exit 0 ;;
+  --list-bookmarks) [ ! -f "$BOOK_FILE" ] || cat "$BOOK_FILE"; exit 0 ;;
+  --bookmark)       [ -z "${2:-}" ] || bookmark "$2"; exit 0 ;;
+  --unbookmark)     [ -z "${2:-}" ] || unbookmark "$2"; exit 0 ;;
+esac
 
 load_context
 
@@ -274,6 +374,8 @@ fi
 while true; do
   src=$(pick 'source>' "${sources[@]}") || break
   case ${src%% *} in
+    recent)    do_recent ;;
+    bookmarks) do_bookmarks ;;
     dedoc)  do_dedoc ;;
     tldr)   do_tldr ;;
     man)    do_man ;;
