@@ -80,6 +80,7 @@ view() {
   tmux set -g history-limit "$old"
   tmux set -t "$sess" status off
   tmux set -t "$sess" @cht_rec "$PENDING_REC"
+  tmux set -t "$sess" @cht_origin "$ORIGIN_PANE"
   # Unset TMUX so tmux allows the nested client; -S keeps the same server.
   env -u TMUX tmux -S "$socket" attach -t "$sess" >/dev/null 2>&1 || true
 }
@@ -112,6 +113,37 @@ bookmark() {
 unbookmark() {
   [ -f "$BOOK_FILE" ] || return 0
   { grep -vxF -- "$1" "$BOOK_FILE" || true; } >"$BOOK_FILE.tmp" && mv "$BOOK_FILE.tmp" "$BOOK_FILE"
+}
+
+# ── copy-mode keys in doc sessions (bound in .tmux.conf) ──────────────
+# clip: copy stdin to the system clipboard (y).
+clip() {
+  if command -v pbcopy >/dev/null 2>&1; then pbcopy
+  elif command -v wl-copy >/dev/null 2>&1; then wl-copy
+  elif command -v xclip >/dev/null 2>&1; then xclip -selection clipboard
+  else cat >/dev/null; fi
+}
+
+# say CLIENT MSG: show MSG on the tmux client. -l: MSG is not a format.
+say() { tmux display-message -l -c "$1" "tmux-cht: $2" 2>/dev/null || true; }
+
+# send_doc SESSION CLIENT: paste the newest buffer into the pane that opened
+# tmux-cht (Y). -p uses bracketed paste, so a shell or nvim does not run it.
+send_doc() {
+  local pane
+  [[ $1 =~ ^cht-doc-[0-9]+$ ]] || return 0
+  pane=$(tmux show -t "$1" -v @cht_origin 2>/dev/null) || pane=""
+  [[ $pane =~ ^%[0-9]+$ ]] || { say "$2" 'no pane to send to'; return 0; }
+  tmux paste-buffer -p -t "$pane" && say "$2" "sent to pane $pane"
+}
+
+# bookmark_doc SESSION CLIENT: bookmark the doc that is open (m).
+bookmark_doc() {
+  local r
+  [[ $1 =~ ^cht-doc-[0-9]+$ ]] || return 0
+  r=$(tmux show -t "$1" -v @cht_rec 2>/dev/null) || r=""
+  [ -n "$r" ] || { say "$2" 'nothing to bookmark'; return 0; }
+  bookmark "$r" && say "$2" "bookmarked ${r//$'\t'/ }"
 }
 
 # plain FILE: print FILE without C0, DEL or C1 control characters (keeps tab
@@ -361,6 +393,9 @@ case ${1:-} in
   --list-bookmarks) [ ! -f "$BOOK_FILE" ] || cat "$BOOK_FILE"; exit 0 ;;
   --bookmark)       [ -z "${2:-}" ] || bookmark "$2"; exit 0 ;;
   --unbookmark)     [ -z "${2:-}" ] || unbookmark "$2"; exit 0 ;;
+  --yank)           clip; exit 0 ;;
+  --send-doc)       send_doc "${2:-}" "${3:-}"; exit 0 ;;
+  --bookmark-doc)   bookmark_doc "${2:-}" "${3:-}"; exit 0 ;;
 esac
 
 load_context
