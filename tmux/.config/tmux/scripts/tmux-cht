@@ -1,4 +1,20 @@
 #!/usr/bin/env bash
+# tmux-cht: look up docs from tmux (prefix i opens it in a popup).
+#
+# Sources: recent, bookmarks, notes, wiki (qmd), dedoc, tldr, man, cht.sh.
+# One-shot: tmux-cht TOPIC [QUERY...] tries dedoc, go doc / pydoc, tldr,
+# man, then cht.sh.
+#
+# Keys in a doc (copy-mode, bound in .tmux.conf): y copy to clipboard,
+# Y paste into the pane that opened tmux-cht, m bookmark, s save the
+# selection to <notes>/inbox.md, S open the doc beside your code, q close.
+#
+# Settings (environment):
+#   TMUX_CHT_NOTES  notes folder (default ~/cheatsheet). The popup gets the
+#                   tmux server environment, so set it in .tmux.conf with
+#                   set-environment -g, or before the tmux server starts.
+#   XDG_STATE_HOME  history and bookmarks go in $XDG_STATE_HOME/tmux-cht
+#                   (default ~/.local/state/tmux-cht).
 set -euo pipefail
 
 # ── topics for cht.sh fzf picker ──────────────────────────────────────
@@ -24,6 +40,8 @@ cht_topics=(
 sources=(
   "recent     docs you opened, newest first (ctrl-b: bookmark)"
   "bookmarks  saved docs (ctrl-d: remove)"
+  "notes      your cheat sheets (TMUX_CHT_NOTES, default ~/cheatsheet)"
+  "wiki       llm-wiki and Obsidian, keyword search (qmd)"
   "dedoc      offline DevDocs (language/library API docs)"
   "tldr       community simplified man pages (local cache)"
   "man        local man page"
@@ -163,6 +181,21 @@ bookmark_doc() {
   r=$(doc_opt "$1" @cht_rec) || r=""
   [ -n "$r" ] || { say "$2" 'nothing to bookmark'; return 0; }
   bookmark "$r" && say "$2" "bookmarked ${r//$'\t'/ }"
+}
+
+# save_doc PANE CLIENT: append the newest buffer to inbox.md in the notes
+# folder (s), as a fenced block under a heading with the date and the doc.
+save_doc() {
+  local dir r file
+  dir=$(doc_opt "$1" @cht_notes) || { say "$2" 'not a doc pane'; return 0; }
+  [ -n "$dir" ] || dir=$NOTES_DIR
+  r=$(doc_opt "$1" @cht_rec) || r=""
+  file=$dir/inbox.md
+  mkdir -p "$dir" && {
+    printf '\n## %s  (%s)\n\n```\n' "$(date '+%Y-%m-%d %H:%M')" "${r//$'\t'/ }"
+    tmux show-buffer
+    printf '\n```\n'
+  } >>"$file" && say "$2" "saved to $file"
 }
 
 # split_doc PANE CLIENT: move the doc pane beside the pane that opened
@@ -331,6 +364,7 @@ reopen() {
     godoc) show_godoc "${args[@]}" ;;
     pydoc) show_pydoc "${args[0]}" ;;
     cht)   show_chtsh "${args[0]}" ;;
+    note|wiki) open_file "$src" "${args[0]}" ;;
     *)     return 1 ;;
   esac
 }
@@ -357,6 +391,47 @@ do_bookmarks() {
   local line
   line=$(pick_records 'bookmark>' bookmarks ctrl-d unbookmark) || return 0
   reopen "$line" || notice "could not open: $line"
+}
+
+# ── notes and wiki ────────────────────────────────────────────────────
+# fzf preview for "FILE<sep>LINE..." lines: the file, with LINE highlighted.
+PREVIEW='bat --color=always --style=plain --highlight-line {2} {1} 2>/dev/null || cat {1}'
+
+# open_file KIND PATH: view a local text file (a note or a wiki page).
+open_file() {
+  local kind=$1 path=$2 tmp PENDING_REC
+  [ -f "$path" ] || return 1
+  PENDING_REC=$(rec "$kind" "$path")
+  tmp=$(mktmp)
+  { printf '# %s: %s\n# q to close, / to search\n\n' "$kind" "${path##*/}"; cat "$path"; } >"$tmp"
+  view "$tmp"
+}
+
+# do_notes: fuzzy search every line of the files in NOTES_DIR.
+do_notes() {
+  local line PICK_QUERY=$CHT_WORD PICK_ARGS
+  CHT_WORD=""
+  mkdir -p "$NOTES_DIR" 2>/dev/null || true
+  if [ -z "$(rg --files "$NOTES_DIR" 2>/dev/null | awk 'NR==1')" ]; then
+    notice "no notes yet: add files to $NOTES_DIR, or press s on a selection in a doc"; return 0
+  fi
+  PICK_ARGS=(--delimiter=: --preview="$PREVIEW" --preview-window='right,60%,+{2}-5'
+    --header="enter: open   folder: $NOTES_DIR")
+  line=$(cd "$NOTES_DIR" && rg --line-number --no-heading --color=never . 2>/dev/null | pick 'notes>') || return 0
+  open_file note "$NOTES_DIR/${line%%:*}"
+}
+
+# do_wiki: keyword search (BM25) of the qmd index (llm-wiki, Obsidian, ...).
+do_wiki() {
+  local line hits PICK_ARGS
+  command -v qmd >/dev/null 2>&1 || { notice 'qmd is not installed'; return 0; }
+  ask 'wiki search: '; REPLY=${REPLY#"${REPLY%%[!-]*}"}; [ -n "$REPLY" ] || return 0
+  hits=$(qmd search "$REPLY" --format json --full-path -n 30 2>/dev/null \
+    | jq -r '.[] | [.file, ((.line // 1) | tostring), (.title // "")] | @tsv' 2>/dev/null) || hits=""
+  [ -n "$hits" ] || { notice "no wiki results for: $REPLY"; return 0; }
+  PICK_ARGS=(--delimiter=$'\t' '--with-nth=3,1' --preview="$PREVIEW" --preview-window='right,60%,+{2}-5')
+  line=$(printf '%s\n' "$hits" | pick 'wiki>') || return 0
+  open_file wiki "${line%%$'\t'*}"
 }
 
 do_dedoc() {
@@ -425,6 +500,7 @@ case ${1:-} in
   --send-doc)       send_doc "${2:-}" "${3:-}"; exit 0 ;;
   --bookmark-doc)   bookmark_doc "${2:-}" "${3:-}"; exit 0 ;;
   --split-doc)      split_doc "${2:-}" "${3:-}"; exit 0 ;;
+  --save-doc)       save_doc "${2:-}" "${3:-}"; exit 0 ;;
 esac
 
 load_context
@@ -440,6 +516,8 @@ while true; do
   case ${src%% *} in
     recent)    do_recent ;;
     bookmarks) do_bookmarks ;;
+    notes)     do_notes ;;
+    wiki)      do_wiki ;;
     dedoc)  do_dedoc ;;
     tldr)   do_tldr ;;
     man)    do_man ;;
