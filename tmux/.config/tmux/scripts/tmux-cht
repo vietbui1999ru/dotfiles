@@ -22,26 +22,42 @@ cht_topics=(
 # ── sources ───────────────────────────────────────────────────────────
 # Local sources first; cht.sh is online and last because it is often down.
 sources=(
-  "dedoc    offline DevDocs (language/library API docs)"
-  "tldr     community simplified man pages (local cache)"
-  "man      local man page"
-  "cht.sh   online: stackoverflow answers + cheatsheets"
+  "recent     docs you opened, newest first (ctrl-b: bookmark)"
+  "bookmarks  saved docs (ctrl-d: remove)"
+  "dedoc      offline DevDocs (language/library API docs)"
+  "tldr       community simplified man pages (local cache)"
+  "man        local man page"
+  "cht.sh     online: stackoverflow answers + cheatsheets"
 )
 
 CHT_TIMEOUT=5
 DOC_HISTORY=100000
+
+# History and bookmarks: one record per line, "source<TAB>arg...".
+STATE_DIR=${XDG_STATE_HOME:-$HOME/.local/state}/tmux-cht
+HIST_FILE=$STATE_DIR/history
+BOOK_FILE=$STATE_DIR/bookmarks
+HIST_MAX=500
+# PENDING_REC: record of the doc about to be shown; view() saves it.
+PENDING_REC=""
 SELF=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")
 
 # ── helpers ───────────────────────────────────────────────────────────
 # pick PROMPT [ITEM...]: choose one item; with no items, read them from stdin.
+# Callers can set PICK_QUERY (start query) and PICK_ARGS (extra fzf options)
+# as locals; bash scoping makes them visible here.
+PICK_QUERY=""
+PICK_ARGS=()
 pick() {
   local prompt=$1; shift
   { if [ "$#" -gt 0 ]; then printf '%s\n' "$@"; else cat; fi; } | fzf \
     --prompt="$prompt " \
+    --query="$PICK_QUERY" \
     --height=50% \
     --border=rounded \
     --layout=reverse \
-    --bind 'change:first'
+    --bind 'change:first' \
+    "${PICK_ARGS[@]}"
 }
 
 # view FILE: show FILE in copy-mode at the top, inside the current popup.
@@ -51,6 +67,7 @@ pick() {
 # print FILE.
 view() {
   local file=$1 old name rows cols sess="cht-doc-$$" socket=${TMUX:-}; socket=${socket%%,*}
+  [ -z "$PENDING_REC" ] || add_history "$PENDING_REC"
   if [ -z "${TMUX:-}" ]; then plain "$file"; rm -f "$file"; return 0; fi
   # tmux expands formats such as #(cmd) in -n, so keep only safe characters.
   name=$(head -1 "$file" | sed 's/^# //' | tr -cd 'A-Za-z0-9 ._:/~+-' | cut -c1-30)
@@ -62,8 +79,71 @@ view() {
     "$(printf '%q --pager %q' "$SELF" "$file")"
   tmux set -g history-limit "$old"
   tmux set -t "$sess" status off
+  tmux set -t "$sess" @cht_rec "$PENDING_REC"
+  tmux set -t "$sess" @cht_origin "$ORIGIN_PANE"
   # Unset TMUX so tmux allows the nested client; -S keeps the same server.
   env -u TMUX tmux -S "$socket" attach -t "$sess" >/dev/null 2>&1 || true
+}
+
+# ── history and bookmarks ─────────────────────────────────────────────
+# rec SOURCE ARG...: print a record. Tabs and newlines in ARGs become spaces.
+rec() {
+  local a out=() IFS=$'\t'
+  for a; do out+=("${a//[$'\t\n']/ }"); done
+  printf '%s' "${out[*]}"
+}
+
+# add_history REC: append REC; keep the newest HIST_MAX lines.
+add_history() {
+  mkdir -p "$STATE_DIR"
+  printf '%s\n' "$1" >>"$HIST_FILE"
+  if [ "$(wc -l <"$HIST_FILE")" -gt $((HIST_MAX * 2)) ]; then
+    tail -n "$HIST_MAX" "$HIST_FILE" >"$HIST_FILE.tmp" && mv "$HIST_FILE.tmp" "$HIST_FILE"
+  fi
+}
+
+# newest_first FILE: lines of FILE, newest first, without duplicates.
+newest_first() { awk '{ a[NR] = $0 } END { for (i = NR; i > 0; i--) if (!s[a[i]]++) print a[i] }' "$1"; }
+
+# bookmark REC / unbookmark REC: add or remove one exact line.
+bookmark() {
+  mkdir -p "$STATE_DIR"; touch "$BOOK_FILE"
+  grep -qxF -- "$1" "$BOOK_FILE" || printf '%s\n' "$1" >>"$BOOK_FILE"
+}
+unbookmark() {
+  [ -f "$BOOK_FILE" ] || return 0
+  { grep -vxF -- "$1" "$BOOK_FILE" || true; } >"$BOOK_FILE.tmp" && mv "$BOOK_FILE.tmp" "$BOOK_FILE"
+}
+
+# ── copy-mode keys in doc sessions (bound in .tmux.conf) ──────────────
+# clip: copy stdin to the system clipboard (y).
+clip() {
+  if command -v pbcopy >/dev/null 2>&1; then pbcopy
+  elif command -v wl-copy >/dev/null 2>&1; then wl-copy
+  elif command -v xclip >/dev/null 2>&1; then xclip -selection clipboard
+  else cat >/dev/null; fi
+}
+
+# say CLIENT MSG: show MSG on the tmux client. -l: MSG is not a format.
+say() { tmux display-message -l -c "$1" "tmux-cht: $2" 2>/dev/null || true; }
+
+# send_doc SESSION CLIENT: paste the newest buffer into the pane that opened
+# tmux-cht (Y). -p uses bracketed paste, so a shell or nvim does not run it.
+send_doc() {
+  local pane
+  [[ $1 =~ ^cht-doc-[0-9]+$ ]] || return 0
+  pane=$(tmux show -t "$1" -v @cht_origin 2>/dev/null) || pane=""
+  [[ $pane =~ ^%[0-9]+$ ]] || { say "$2" 'no pane to send to'; return 0; }
+  tmux paste-buffer -p -t "$pane" && say "$2" "sent to pane $pane"
+}
+
+# bookmark_doc SESSION CLIENT: bookmark the doc that is open (m).
+bookmark_doc() {
+  local r
+  [[ $1 =~ ^cht-doc-[0-9]+$ ]] || return 0
+  r=$(tmux show -t "$1" -v @cht_rec 2>/dev/null) || r=""
+  [ -n "$r" ] || { say "$2" 'nothing to bookmark'; return 0; }
+  bookmark "$r" && say "$2" "bookmarked ${r//$'\t'/ }"
 }
 
 # plain FILE: print FILE without C0, DEL or C1 control characters (keeps tab
@@ -90,18 +170,77 @@ contains_cht_topic() {
   return 1
 }
 
+# ── context of the pane that opened tmux-cht ──────────────────────────
+# ORIGIN_PANE: the pane under the popup. CHT_WORD: the first word of the
+# newest tmux buffer, if it is at most WORD_MAX_AGE seconds old.
+ORIGIN_PANE=""
+CHT_WORD=""
+WORD_MAX_AGE=300
+load_context() {
+  [ -n "${TMUX:-}" ] || return 0
+  local created
+  ORIGIN_PANE=$(tmux display -p '#{pane_id}' 2>/dev/null) || ORIGIN_PANE=""
+  [[ $ORIGIN_PANE =~ ^%[0-9]+$ ]] || ORIGIN_PANE=""
+  created=$(tmux list-buffers -F '#{buffer_created}' 2>/dev/null | awk 'NR==1') || created=""
+  [[ $created =~ ^[0-9]+$ ]] && [ $(( $(date +%s) - created )) -le "$WORD_MAX_AGE" ] || return 0
+  CHT_WORD=$(tmux show-buffer 2>/dev/null | awk 'NR==1 && match($0, /[A-Za-z0-9_.:\/-]+/) {
+    print substr($0, RSTART, (RLENGTH > 60 ? 60 : RLENGTH)) }') || CHT_WORD=""
+}
+
+# project_docsets: docset names for the project around $PWD (the popup
+# starts in the folder of the pane). Stops at the repo root or $HOME.
+project_docsets() {
+  local dir=$PWD
+  while [ -n "$dir" ]; do
+    [ -e "$dir/go.mod" ] && echo go
+    [ -e "$dir/Cargo.toml" ] && echo rust
+    [ -e "$dir/package.json" ] && printf '%s\n' typescript javascript node
+    [ -e "$dir/pyproject.toml" ] || [ -e "$dir/requirements.txt" ] || [ -e "$dir/setup.py" ] && echo python
+    [ -e "$dir/Gemfile" ] && echo ruby
+    [ -e "$dir/CMakeLists.txt" ] && printf '%s\n' cpp c
+    [ -e "$dir/Dockerfile" ] && echo docker
+    compgen -G "$dir/*.tf" >/dev/null && echo terraform
+    [ -e "$dir/.git" ] || [ "$dir" = "$HOME" ] && break
+    dir=${dir%/*}
+  done
+  return 0
+}
+
+# order_docsets: read docset names on stdin; print project docsets first.
+order_docsets() {
+  local all p
+  all=$(cat)
+  { for p in $(project_docsets); do
+      printf '%s\n' "$all" | grep -E "^${p}(~|$)" || true
+    done
+    printf '%s\n' "$all"; } | awk 'NF && !seen[$0]++'
+}
+
 # ── source handlers ───────────────────────────────────────────────────
 # show_* functions view a result and return 1 when there is nothing to show,
 # so one-shot mode can chain them. do_* functions are the interactive pickers.
 
 mktmp()  { mktemp "${TMPDIR:-/tmp}/tmux-cht.XXXXXX"; }
 notice() { { printf '\n  [%s]\n\n  Press enter...' "$*" >/dev/tty && IFS= read -r _ </dev/tty; } 2>/dev/null || printf 'tmux-cht: %s\n' "$*" >&2; }
-ask()    { printf '%s' "$1" >/dev/tty; IFS= read -r REPLY </dev/tty || REPLY=""; }
+# ask PROMPT: read a line into REPLY. CHT_WORD is pre-filled (editable) once;
+# CHT_WORD is then cleared so it does not fill the next prompt too.
+ask() {
+  local word=$CHT_WORD; CHT_WORD=""
+  IFS= read -e -r -p "$1" -i "$word" REPLY </dev/tty >/dev/tty 2>&1 || REPLY=""
+}
 
 # show_dedoc DOCSET [QUERY...]: pick a page (all pages without QUERY), view it.
 show_dedoc() {
-  local docset=$1 page tmp; shift
+  local docset=$1 page tmp PICK_QUERY=""; shift
+  [ "$#" -eq 0 ] && { PICK_QUERY=$CHT_WORD; CHT_WORD=""; }
   page=$(dedoc ss "$docset" "$@" --porcelain 2>/dev/null | pick "${docset}>") || return 1
+  open_dedoc "$docset" "$page"
+}
+
+# open_dedoc DOCSET PAGE: view one dedoc page (also used to reopen a record).
+open_dedoc() {
+  local docset=$1 page=$2 tmp PENDING_REC
+  PENDING_REC=$(rec dedoc "$docset" "$page")
   tmp=$(mktmp)
   { printf '# dedoc: %s %s\n# q to close, / to search\n\n' "$docset" "$page"
     dedoc open "$docset" "$page"; } >"$tmp" 2>/dev/null || { rm -f "$tmp"; return 1; }
@@ -110,7 +249,8 @@ show_dedoc() {
 
 # show_chtsh TOPIC[/QUERY]: online, so it has a short timeout.
 show_chtsh() {
-  local choice=$1 tmp
+  local choice=$1 tmp PENDING_REC
+  PENDING_REC=$(rec cht "$choice")
   tmp=$(mktmp)
   if ! { printf '# cht.sh/%s\n# q to close, / to search\n\n' "$choice"
          curl -fsSL --max-time "$CHT_TIMEOUT" "https://cht.sh/${choice// /+}?T"; } >"$tmp" 2>/dev/null \
@@ -122,7 +262,8 @@ show_chtsh() {
 
 # show_tldr CMD: local tldr cache first, then raw pages from GitHub.
 show_tldr() {
-  local cmd=$1 page=${1// /-} content="" platform tmp
+  local cmd=$1 page=${1// /-} content="" platform tmp PENDING_REC
+  PENDING_REC=$(rec tldr "$cmd")
   command -v tldr >/dev/null 2>&1 && { content=$(tldr "$page" 2>/dev/null) || content=""; }
   for platform in common osx linux; do
     [ -n "$content" ] && break
@@ -145,11 +286,56 @@ show_cmd() {
   view "$tmp"
 }
 
+show_man()   { local PENDING_REC; PENDING_REC=$(rec man "$@");   show_cmd "man: $*" man "$@"; }
+show_godoc() { local PENDING_REC; PENDING_REC=$(rec godoc "$@"); show_cmd "go doc $*" go doc "$@"; }
+show_pydoc() { local PENDING_REC; PENDING_REC=$(rec pydoc "$1"); show_cmd "pydoc $1" python3 -m pydoc "$1"; }
+
+# reopen REC: open a history or bookmark record again.
+reopen() {
+  local src args
+  IFS=$'\t' read -r -a args <<<"$1"
+  src=${args[0]:-}; args=("${args[@]:1}")
+  [ "${#args[@]}" -gt 0 ] || return 1
+  case $src in
+    dedoc) [ "${#args[@]}" -ge 2 ] && open_dedoc "${args[0]}" "${args[1]}" ;;
+    tldr)  show_tldr "${args[0]}" ;;
+    man)   show_man "${args[@]}" ;;
+    godoc) show_godoc "${args[@]}" ;;
+    pydoc) show_pydoc "${args[0]}" ;;
+    cht)   show_chtsh "${args[0]}" ;;
+    *)     return 1 ;;
+  esac
+}
+
+# pick_records PROMPT FILE KEY ACTION: choose a record; KEY runs ACTION on it.
+pick_records() {
+  local self PICK_ARGS
+  self=$(printf '%q' "$SELF")
+  PICK_ARGS=(--header="enter: open   $3: $4" --bind "$3:execute-silent($self --$4 {})+reload($self --list-$2)")
+  [ -s "$(record_file "$2")" ] || { notice "no $2 yet"; return 1; }
+  "$SELF" --list-"$2" | pick "$1"
+}
+
+# record_file NAME: the file for "history" or "bookmarks".
+record_file() { if [ "$1" = history ]; then printf '%s' "$HIST_FILE"; else printf '%s' "$BOOK_FILE"; fi; }
+
+do_recent() {
+  local line
+  line=$(pick_records 'recent>' history ctrl-b bookmark) || return 0
+  reopen "$line" || notice "could not open: $line"
+}
+
+do_bookmarks() {
+  local line
+  line=$(pick_records 'bookmark>' bookmarks ctrl-d unbookmark) || return 0
+  reopen "$line" || notice "could not open: $line"
+}
+
 do_dedoc() {
   command -v dedoc >/dev/null 2>&1 \
     || { notice 'dedoc not installed: cargo install dedoc; dedoc fetch; dedoc download <docset>'; return 0; }
   local docsets docset
-  docsets=$(dedoc ls -l --porcelain 2>/dev/null) || docsets=""
+  docsets=$(dedoc ls -l --porcelain 2>/dev/null | order_docsets) || docsets=""
   [ -n "$docsets" ] || { notice 'no local docsets: dedoc fetch; dedoc download <docset>'; return 0; }
   while docset=$(printf '%s\n' "$docsets" | pick 'docset>'); do
     while show_dedoc "$docset"; do :; done
@@ -174,7 +360,7 @@ do_tldr() {
 do_man() {
   ask 'man command (e.g. git-worktree, curl, 5 crontab): '; [ -n "$REPLY" ] || return 0
   # shellcheck disable=SC2086
-  show_cmd "man: $REPLY" man $REPLY || notice "no man page for: $REPLY"
+  show_man $REPLY || notice "no man page for: $REPLY"
 }
 
 # ── one-shot mode ─────────────────────────────────────────────────────
@@ -189,21 +375,30 @@ oneshot() {
   fi
   if [ -n "$query" ]; then
     case $topic in
-      go)      show_cmd "go doc $query" go doc "$@" && return 0 ;;
-      python*) show_cmd "pydoc $query" python3 -m pydoc "$query" && return 0 ;;
+      go)      show_godoc "$@" && return 0 ;;
+      python*) show_pydoc "$query" && return 0 ;;
     esac
   else
     show_tldr "$topic" && return 0
-    show_cmd "man: $topic" man "$topic" && return 0
+    show_man "$topic" && return 0
   fi
   show_chtsh "${topic}${query:+/$query}" && return 0
   notice "nothing found for: $topic${query:+ $query}"
 }
 
-if [ "${1:-}" = --pager ]; then
-  pager_pane "$2"
-  exit 0
-fi
+# ── helper commands (called by the doc pane and by fzf key bindings) ──
+case ${1:-} in
+  --pager)          pager_pane "$2"; exit 0 ;;
+  --list-history)   [ ! -f "$HIST_FILE" ] || newest_first "$HIST_FILE"; exit 0 ;;
+  --list-bookmarks) [ ! -f "$BOOK_FILE" ] || cat "$BOOK_FILE"; exit 0 ;;
+  --bookmark)       [ -z "${2:-}" ] || bookmark "$2"; exit 0 ;;
+  --unbookmark)     [ -z "${2:-}" ] || unbookmark "$2"; exit 0 ;;
+  --yank)           clip; exit 0 ;;
+  --send-doc)       send_doc "${2:-}" "${3:-}"; exit 0 ;;
+  --bookmark-doc)   bookmark_doc "${2:-}" "${3:-}"; exit 0 ;;
+esac
+
+load_context
 
 if [ "$#" -gt 0 ]; then
   oneshot "$@"
@@ -214,6 +409,8 @@ fi
 while true; do
   src=$(pick 'source>' "${sources[@]}") || break
   case ${src%% *} in
+    recent)    do_recent ;;
+    bookmarks) do_bookmarks ;;
     dedoc)  do_dedoc ;;
     tldr)   do_tldr ;;
     man)    do_man ;;
