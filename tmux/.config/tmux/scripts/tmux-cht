@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # tmux-cht: look up docs from tmux (prefix i opens it in a popup).
 #
-# Sources: recent, bookmarks, notes, wiki (qmd), dedoc, tldr, man, cht.sh.
+# Sources: recent, bookmarks, examples, notes, wiki (qmd), dedoc, tldr, man, cht.sh.
 # One-shot: tmux-cht TOPIC [QUERY...] tries dedoc, go doc / pydoc, tldr,
 # man, then cht.sh.
 #
 # Keys in a doc (copy-mode, bound in .tmux.conf): y copy to clipboard,
 # Y paste into the pane that opened tmux-cht, m bookmark, s save the
-# selection to <notes>/inbox.md, S open the doc beside your code, q close.
+# selection to <notes>/inbox.md, S open the doc beside your code, x insert an
+# example (templates ask for each {{placeholder}}), q close.
 #
 # Settings (environment):
 #   TMUX_CHT_NOTES  notes folder (default ~/cheatsheet). The popup gets the
@@ -40,6 +41,7 @@ cht_topics=(
 sources=(
   "recent     docs you opened, newest first (ctrl-b: bookmark)"
   "bookmarks  saved docs (ctrl-d: remove)"
+  "examples   fill a tldr or notes template, insert it in your pane"
   "notes      your cheat sheets (TMUX_CHT_NOTES, default ~/cheatsheet)"
   "wiki       llm-wiki and Obsidian, keyword search (qmd)"
   "dedoc      offline DevDocs (language/library API docs)"
@@ -107,6 +109,8 @@ view() {
   tmux set -p -t "$pane" @cht_notes "$NOTES_DIR"
   # Unset TMUX so tmux allows the nested client; -S keeps the same server.
   env -u TMUX tmux -S "$socket" attach -t "$sess" >/dev/null 2>&1 || true
+  # x inserted an example and closed the doc: close the popup too.
+  if [ "$(tmux show -gv @cht_close 2>/dev/null)" = "$sess" ]; then tmux set -gu @cht_close; exit 0; fi
   # The pane still exists only if S moved it beside the code: close the popup.
   if tmux display -p -t "$pane" '#{pane_id}' >/dev/null 2>&1; then exit 0; fi
 }
@@ -434,6 +438,134 @@ do_wiki() {
   open_file wiki "${line%%$'\t'*}"
 }
 
+# ── examples and templates (x in a doc, or the "examples" source) ─────
+# tldr pages and notes are templates: their {{placeholders}} are filled in.
+# Wiki and DevDocs code blocks are inserted as they are.
+EX_PL=$(dirname "$SELF")/tmux-cht-ex.pl
+EX_PY=$(dirname "$SELF")/tmux-cht-pre.py
+TLDR_PAGES=$HOME/.tldrc/tldr/pages
+
+# tldr_md PAGE DIR: print the path of the tldr page source; fetch it into DIR
+# if it is not in the local cache.
+tldr_md() {
+  local page=$1 p
+  for p in common osx linux; do
+    [ -f "$TLDR_PAGES/$p/$page.md" ] && { printf '%s' "$TLDR_PAGES/$p/$page.md"; return 0; }
+  done
+  for p in common osx linux; do
+    curl -fsSL --max-time "$CHT_TIMEOUT" -o "$2/page.md" \
+      "https://raw.githubusercontent.com/tldr-pages/tldr/main/pages/$p/$page.md" 2>/dev/null \
+      && { printf '%s' "$2/page.md"; return 0; }
+  done
+  return 1
+}
+
+# dedoc_html DOCSET PAGE: print the HTML file of a dedoc page.
+dedoc_html() {
+  local base=$HOME/.dedoc/docsets/$1/${2%%#*}
+  [[ $1/$2 != *..* ]] || return 1
+  if [ -f "$base.html" ]; then printf '%s' "$base.html"
+  elif [ -f "$base/index.html" ]; then printf '%s' "$base/index.html"
+  else return 1; fi
+}
+
+# ex_list DIR REC: write the examples of the doc REC to DIR/N; print the
+# index lines "N<TAB>KIND<TAB>description<TAB>first line". REC "notes" means
+# every file in NOTES_DIR.
+ex_list() {
+  local dir=$1 f a files
+  IFS=$'\t' read -r -a a <<<"$2"
+  case ${a[0]:-} in
+    tldr)  f=$(tldr_md "${a[1]// /-}" "$dir") && perl "$EX_PL" list tpl "$dir" "$f" ;;
+    note)  perl "$EX_PL" list tpl "$dir" "${a[1]}" ;;
+    wiki)  perl "$EX_PL" list raw "$dir" "${a[1]}" ;;
+    dedoc) f=$(dedoc_html "${a[1]}" "${a[2]:-}") && python3 -I "$EX_PY" "$dir" "$f" ;;
+    notes) mapfile -t files < <(rg --files "$NOTES_DIR" 2>/dev/null)
+           [ "${#files[@]}" -gt 0 ] && perl "$EX_PL" list tpl "$dir" "${files[@]}" ;;
+    *)     return 1 ;;
+  esac
+}
+
+# ask_slot SLOT: read a value for one placeholder into REPLY; empty keeps it.
+# "a|b|c" is a choice; a path/to slot picks files under $PWD ("..." allows
+# several). Esc in a picker falls back to the text prompt.
+ask_slot() {
+  local slot=$1 PICK_QUERY="" PICK_ARGS=() p
+  REPLY=""
+  if [[ $slot =~ ^[^\ |]+(\|[^\ |]+)+$ ]]; then
+    REPLY=$(tr '|' '\n' <<<"$slot" | pick "$slot>") && return 0
+  elif [[ $slot == *path/to* ]] && command -v fd >/dev/null 2>&1; then
+    [[ $slot == *...* ]] && PICK_ARGS=(--multi)
+    REPLY=$(fd --hidden --exclude .git . 2>/dev/null | pick "$slot>" \
+      | while IFS= read -r p; do printf '%q ' "$p"; done) || REPLY=""
+    REPLY=${REPLY% }; [ -n "$REPLY" ] && return 0
+  fi
+  ask "$slot: "
+}
+
+# fill_tpl FILE: ask for each placeholder of the template FILE; print the result.
+fill_tpl() {
+  local slot
+  : >"$1.vals"
+  while IFS= read -r slot; do
+    ask_slot "$slot"; printf '%s\n' "$REPLY" >>"$1.vals"
+  done < <(perl "$EX_PL" slots "$1")
+  perl "$EX_PL" fill "$1" "$1.vals"
+}
+
+# insert_text FILE: paste FILE into ORIGIN_PANE with bracketed paste and no
+# final newline, so a shell holds it for editing and does not run it.
+insert_text() {
+  [ -n "$ORIGIN_PANE" ] || { notice 'no pane to insert into'; return 1; }
+  printf '%s' "$(cat "$1")" | tmux load-buffer -b cht-insert - \
+    && tmux paste-buffer -p -d -b cht-insert -t "$ORIGIN_PANE"
+}
+
+# use_examples REC: pick an example of the doc REC. Enter fills a template and
+# inserts it; ctrl-y copies it. Return 0 only after an insert.
+use_examples() {
+  local dir out key line n rc=1 PICK_QUERY="" PICK_ARGS
+  dir=$(mktemp -d "${TMPDIR:-/tmp}/tmux-cht-ex.XXXXXX")
+  ex_list "$dir" "$1" >"$dir/index" 2>/dev/null || true
+  if [ ! -s "$dir/index" ]; then rm -rf "$dir"; notice 'no examples in this doc'; return 1; fi
+  PICK_ARGS=(--delimiter=$'\t' '--with-nth=3,4' --expect=ctrl-y --preview-window='down,40%,wrap'
+    --preview="cat $(printf '%q' "$dir")/{1}" --header='enter: fill and insert   ctrl-y: copy')
+  if out=$(pick 'example>' <"$dir/index"); then
+    key=${out%%$'\n'*}; line=${out#*$'\n'}; n=${line%%$'\t'*}
+    CHT_WORD=""
+    case $(cut -f2 <<<"$line"),$key in
+      tpl,ctrl-y) perl "$EX_PL" fill "$dir/$n" /dev/null ;;
+      tpl,*)      fill_tpl "$dir/$n" ;;
+      *)          cat "$dir/$n" ;;
+    esac >"$dir/text"
+    if [ "$key" = ctrl-y ]; then
+      clip <"$dir/text"; tmux display-message -l 'tmux-cht: copied' 2>/dev/null || true
+    elif [ -z "${TMUX:-}" ]; then cat "$dir/text"; echo; rc=0
+    else insert_text "$dir/text" && rc=0; fi
+  fi
+  rm -rf "$dir"; return "$rc"
+}
+
+# do_examples: examples of a tldr page, or of all notes.
+do_examples() {
+  ask 'examples for (tldr command; empty: your notes): '
+  if [ -n "$REPLY" ]; then use_examples "$(rec tldr "$REPLY")" && exit 0
+  else use_examples notes && exit 0; fi
+  return 0
+}
+
+# examples_doc PANE: x in a doc pane. After an insert, close the doc; view()
+# sees @cht_close and closes the prefix i popup too.
+examples_doc() {
+  local r sess
+  r=$(doc_opt "$1" @cht_rec) && [ -n "$r" ] || { notice 'no examples for this doc'; return 0; }
+  ORIGIN_PANE=$(origin_of "$1") || ORIGIN_PANE=""
+  use_examples "$r" || return 0
+  sess=$(tmux display -p -t "$1" '#{session_name}' 2>/dev/null) || return 0
+  [[ $sess == cht-doc-* ]] || return 0
+  tmux set -g @cht_close "$sess"; tmux kill-pane -t "$1"
+}
+
 do_dedoc() {
   command -v dedoc >/dev/null 2>&1 \
     || { notice 'dedoc not installed: cargo install dedoc; dedoc fetch; dedoc download <docset>'; return 0; }
@@ -501,6 +633,7 @@ case ${1:-} in
   --bookmark-doc)   bookmark_doc "${2:-}" "${3:-}"; exit 0 ;;
   --split-doc)      split_doc "${2:-}" "${3:-}"; exit 0 ;;
   --save-doc)       save_doc "${2:-}" "${3:-}"; exit 0 ;;
+  --examples-doc)   load_context; examples_doc "${2:-}"; exit 0 ;;
 esac
 
 load_context
@@ -517,6 +650,7 @@ while true; do
     recent)    do_recent ;;
     bookmarks) do_bookmarks ;;
     notes)     do_notes ;;
+    examples)  do_examples ;;
     wiki)      do_wiki ;;
     dedoc)  do_dedoc ;;
     tldr)   do_tldr ;;
