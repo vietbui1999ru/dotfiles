@@ -12,3 +12,16 @@ require("image").setup({
 		markdown = { enabled = false },
 	},
 })
+
+-- image.nvim writes to whatever get_pane_tty returns, and it does not check
+-- the tmux exit code. A tmux error string ("can't find pane: ...") became a
+-- file path in the cwd of nvim. Return nil for a non-device result, so the
+-- clear goes to stdout.
+local tmux = require("image/utils/tmux")
+local get_pane_tty = tmux.get_pane_tty
+tmux.get_pane_tty = function()
+	local tty = get_pane_tty()
+	if tty and tty:match("^/dev/") then
+		return tty
+	end
+end
