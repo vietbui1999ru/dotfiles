@@ -17,7 +17,6 @@ A [SketchyBar](https://github.com/FelixKratz/SketchyBar) config for macOS: two f
 - **Battery**: percentage and level glyph, with a bolt on AC power.
 - **Mic**: input volume. Click it to mute.
 - **Date and clock**.
-- **Agents**: Claude pane counts per status (`●` working, `!` blocked, `○` idle), a hammer segment while Pi tasks run in pueue, and the latest `NEXT:` step. Click it to jump to the Claude pane that most needs you.
 
 ## Static by design
 
@@ -38,7 +37,6 @@ plugins/                one script per item: what it does at runtime
 plugins/*.test.sh       mock-sketchybar tests (no live bar needed)
 ```
 
-`scripts/herdr-sketchybar-bridge` (in the dotfiles root, run by launchd as `com.vietbui.herdr-sketchybar-bridge`) is the single writer of the `agents.*` items. It subscribes to Herdr's socket for Claude pane status and `NEXT:` output, and polls `pueue status` every 5s. It computes the state with `scripts/herdr-sketchybar-label.mjs` and pushes it with `sketchybar --trigger agent_state BLOCKED=... TOTAL=... TOTAL_STATUS=... PI=... NEXT=...`; `plugins/agents.sh` colors the counts with herdr's gruvbox status colors from `colors.sh`. The usage gauge (`claude_usage`) toggles its popup on click or `alt-u` (aerospace).
 
 ## Dock/undock
 

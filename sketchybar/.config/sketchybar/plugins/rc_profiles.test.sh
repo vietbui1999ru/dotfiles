@@ -66,7 +66,6 @@ EOF
   check "front_app width=$front"                         "$(has "front_app.*width=$front "; echo $?)"
   check "window_title width=${title%/*} chars=${title#*/}" "$(has "window_title.*label.max_chars=${title#*/} .*label.width=${title%/*} "; echo $?)"
   check "audio_source width=${audio%/*} chars=${audio#*/}" "$(has "audio_source.*label.width=${audio%/*} .*label.max_chars=${audio#*/} "; echo $?)"
-  check "usage popup rows exist"                         "$(has 'claude_usage.opencode popup.claude_usage'; echo $?)"
 }
 
 # Docked, external wider than the built-in. Arrangement-ids match NSScreen

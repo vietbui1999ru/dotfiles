@@ -35,6 +35,5 @@ export ICON_PROTONVPN_OFF="󰦞"
 export ICON_MIC="󰍬"
 export ICON_MIC_MUTE="󰍭"
 export ICON_CLAUDE=$'\U000F16A1'   # md-robot (also the C workspace icon)
-export ICON_USAGE=$'\U000F029A'    # md-gauge
 
 export ICON_SEPARATOR="│"
