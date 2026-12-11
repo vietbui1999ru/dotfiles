@@ -143,16 +143,13 @@ export default class PiFleet extends View {
 		});
 	}
 
-	// Recompute the rows and open the window rows that are neither opened nor dismissed.
+	// Recompute the rows. Windows never open on their own: a run from any machine
+	// shows as a sidebar row, and focusRow opens its window on request.
 	sync(cx) {
 		this.rows = piRows(terminals());
 		const dismissed = shared("pi-fleet.dismissed") ?? [];
 		const plan = planSync({ rows: this.rows, opened: this.opened, dismissed });
-		for (const address of plan.open) {
-			openOverlay(windowSpec(address, this.windowCount));
-			this.windowCount += 1;
-		}
-		this.opened = plan.opened.concat(plan.open);
+		this.opened = plan.opened;
 		if (plan.dismissed.length !== dismissed.length) setShared("pi-fleet.dismissed", plan.dismissed);
 		this.agentList = agents();
 		this.listed = new Map(this.agentList.map((a) => [a.address, a.status]));
