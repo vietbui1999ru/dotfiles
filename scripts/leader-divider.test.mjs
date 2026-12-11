@@ -46,8 +46,3 @@ test("weightOf reads a node's weight, null without one", () => {
 test("the defaults match the herdr-pi layout's sidebar blocks", () => {
 	assert.deepEqual(L.SIDEBAR_BLOCKS, { spaces: 1, agents: 2, focus: 1 });
 });
-
-test("resizeBandState lists the divider keys after the sidebar and panel pairs", () => {
-	const items = L.resizeBandState({ sidebar: 268, panel: 368 }).lines[0][0].items;
-	assert.deepEqual(items.map((i) => i.keys), [["h", "l"], ["H", "L"], ["j", "k"], ["J", "K"]]);
-});

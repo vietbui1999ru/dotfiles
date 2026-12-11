@@ -1,5 +1,5 @@
-// The leader key (cmd-k): a small overlay that lists the keys and runs one command per press.
-// Opened and closed by `mod.open:leader`, so cmd-k twice cancels. Pure logic (the key map,
+// The leader key (cmd-;): a small overlay that lists the keys and runs one command per press.
+// Opened and closed by `mod.open:leader`, so cmd-; twice cancels. Pure logic (the key map,
 // resolveKey, the step math, the panel decision) lives in ./logic.js and is tested in Node.
 //
 // Resize mode (r) keeps the overlay open: h/l move the sidebar, H/L the panel, j/k the divider
@@ -8,10 +8,10 @@
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { props, run, layout, closeOverlay, shared, setShared, theme, notify } from "herdr";
+import { props, run, layout, closeOverlay, shared, theme, notify } from "herdr";
 import {
-  GROUPS, BAND_ID, BAND_PX, BAND_HINTS_PX, rowsFor, resolveKey, resizeTarget, nextSize, panelAction,
-  panelState, sizeOf, isHerdrPi, keyLabel, mapBandState, resizeBandState, hasBand,
+  GROUPS, rowsFor, resolveKey, resizeTarget, nextSize, panelAction,
+  panelState, sizeOf, isHerdrPi, keyLabel,
   dividerTarget, shiftWeights, weightOf, SIDEBAR_BLOCKS,
 } from "./logic.js";
 
@@ -19,22 +19,7 @@ export default class Leader extends View {
   init(_p, cx) {
     this.handle = cx.focus_handle();
     this.mode = "map";
-    this.surface = props()?.surface === "band" ? "band" : "popup";
     this.handle.focus();
-    if (this.surface === "band") {
-      setShared("leader.band", mapBandState());
-      // Grow the band to two hint lines, if it is in this layout.
-      if (hasBand(this.layoutTree())) run("layout.resize", { id: BAND_ID, px: BAND_HINTS_PX });
-    }
-  }
-
-  // The band surface closes into the band: clear the shared state and shrink the band back.
-  // Runs on every close, including a crash-free Esc. Popup surface has nothing to clear.
-  async close() {
-    if (this.surface !== "band") return;
-    setShared("leader.band", null);
-    setShared("leader.overlay", null);
-    if (hasBand(this.layoutTree())) run("layout.resize", { id: BAND_ID, px: BAND_PX });
   }
 
   // Close this overlay first, then run the command, so a command that opens its own overlay
@@ -58,21 +43,9 @@ export default class Leader extends View {
     try { return layout(); } catch { return null; }
   }
 
-  // Entering resize mode. On the band surface the band shrinks back to one line, and the band
-  // shows the live sizes instead of the map.
   enterResize(cx) {
     this.mode = "resize";
-    if (this.surface === "band") {
-      this.publishResize();
-      run("layout.resize", { id: BAND_ID, px: BAND_PX });
-    }
     cx.notify();
-  }
-
-  // Publishes the resize state with the live panel and sidebar sizes.
-  publishResize() {
-    const tree = this.layoutTree();
-    setShared("leader.band", resizeBandState({ sidebar: sizeOf(tree, "sidebar"), panel: sizeOf(tree, "panel") }));
   }
 
   // Resize mode: one step per press from the node's live size (so a drag in between is kept).
@@ -98,7 +71,6 @@ export default class Leader extends View {
       const current = sizeOf(tree, node.id) ?? node.start;
       run("layout.resize", { id: node.id, px: nextSize(current, delta, node.min, node.max) });
     }
-    if (this.surface === "band") this.publishResize();
     cx.notify();
   }
 
@@ -114,12 +86,6 @@ export default class Leader extends View {
 
   render() {
     const t = theme();
-    // The band surface draws nothing: the band (ai-spend) shows the hints, and this copy only
-    // holds the keyboard.
-    if (this.surface === "band") {
-      return div().id("leader").size_full().track_focus(this.handle)
-        .on_key_down((e, cx) => { cx.stop_propagation(); this.onKey(e, cx); });
-    }
     const resizing = this.mode === "resize";
     return v_flex().id("leader").size_full().p(14).gap(8).bg(t.popover).border_1().border_color(t.border).rounded(10)
       .text_color(t.foreground).text_size(13).track_focus(this.handle)
