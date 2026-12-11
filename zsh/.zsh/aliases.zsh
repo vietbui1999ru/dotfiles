@@ -173,7 +173,6 @@ fi
 # on every call and hands it over in PASEO_HOST, not argv, so it stays out of
 # this file, the shell history and other users' `ps`.
 alias hx2="hc exec --on pve2"
-alias herdr2="herdr --machine pve2"
 if [[ $OSTYPE == darwin* ]]; then
   p2() {
     local pw

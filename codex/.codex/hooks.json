@@ -53,15 +53,6 @@
           }
         ],
         "matcher": "startup|resume"
-      },
-      {
-        "hooks": [
-          {
-            "command": "bash '/Users/vietquocbui/.codex/herdr-agent-state.sh' session",
-            "timeout": 10,
-            "type": "command"
-          }
-        ]
       }
     ],
     "Stop": [

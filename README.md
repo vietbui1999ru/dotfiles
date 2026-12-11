@@ -30,7 +30,7 @@ macOS:
 
 ```sh
 git clone --recurse-submodules git@github.com:vietbui1999ru/dotfiles.git ~/dotfiles
-cd ~/dotfiles && brew bundle      # Brewfile: stow, tmux, herdr, kitty, ...
+cd ~/dotfiles && brew bundle      # Brewfile: stow, tmux, kitty, ...
 ./scripts/bootstrap-dirs.sh       # create directories, materialize default configs
 ./scripts/restow.sh               # symlink configs into $HOME
 mise install                      # dev CLIs and runtimes
@@ -111,13 +111,13 @@ are model providers or explicit CLI bridges, not parallel harnesses.
 /review
 ```
 
-After editing or adding a package, re-run `./scripts/restow.sh`. It is idempotent and is the source of truth for the packages it manages: `zsh starship mise nvim tmux tmuxinator kitty git jj claude opencode pi codex herdr`. Packages not in that list (`aerospace`, `sketchybar`, `mouseless`, `launchd`, `i3`) are stowed by hand where used, and `i3` is applied by Ansible on Linux. Back up an existing live config before the first stow of a package.
+After editing or adding a package, re-run `./scripts/restow.sh`. It is idempotent and is the source of truth for the packages it manages: `zsh starship mise nvim tmux tmuxinator kitty git jj claude opencode pi codex herdr-app`. Packages not in that list (`aerospace`, `sketchybar`, `mouseless`, `launchd`, `i3`) are stowed by hand where used, and `i3` is applied by Ansible on Linux. Back up an existing live config before the first stow of a package.
 
 Upgrade mise-managed tools with `mise up`, not `brew upgrade`. Machine-local shell overrides go in `~/.zshrc.local` (untracked). To refresh the wiki submodule pin: `git submodule update --remote repos/llm-wiki`.
 
 ## What's inside
 
-- Shell and terminal: zsh, starship, kitty, tmux and tmuxinator, herdr
+- Shell and terminal: zsh, starship, kitty, tmux and tmuxinator, Herdr.app mods
 - Editor: Neovim
 - Version control: git, jj (default VCS), `gh` with `gh-stack`
 - Tooling: mise for CLIs and runtimes, Homebrew for the rest

@@ -22,7 +22,6 @@ cask "font-hack-nerd-font"
 # Multiplexer
 brew "tmux"
 brew "tmuxinator"
-brew "herdr"
 
 # Editor
 brew "imagemagick"      # snacks.image converts images with magick

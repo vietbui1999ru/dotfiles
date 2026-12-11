@@ -54,16 +54,6 @@
     - dotfiles_opencode_json.stat.exists | default(false)
     - dotfiles_opencode_json.stat.isreg | default(false)
 
-# herdr writes sockets, logs and session*.json inside ~/.config/herdr. Without the
-# real folder, stow links the whole directory into the repo and herdr writes that
-# state into ~/dotfiles/herdr/. Create it first so only config.toml is linked.
-- name: Ensure ~/.config/herdr is a real directory before stowing
-  ansible.builtin.file:
-    path: "{{ ansible_env.HOME }}/.config/herdr"
-    state: directory
-    mode: "0755"
-  when: "'herdr' in dotfiles_stow_packages"
-
 # The Mac links ~/.claude/settings.json to the repo file. Linux renders its own copy
 # (scripts/claude-settings-render), so the stow of the claude package must skip it
 # and ~/.claude must be a real folder for the rendered file to live in.
