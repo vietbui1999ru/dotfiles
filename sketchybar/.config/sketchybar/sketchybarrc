@@ -76,7 +76,6 @@ sketchybar --add event agent_state
 source "$ITEM_DIR/workspaces.sh"
 source "$ITEM_DIR/front_app.sh"
 # Right side, right to left (first sourced = rightmost).
-source "$ITEM_DIR/agents.sh"
 source "$ITEM_DIR/clock.sh"
 source "$ITEM_DIR/mic.sh"
 source "$ITEM_DIR/battery.sh"

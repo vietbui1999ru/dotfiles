@@ -18,7 +18,7 @@ fail=0
 ORIG_PATH=$PATH
 
 # scenario <name> <osascript screen lines> <displays JSON> <profile> \
-#          <bar display> <nsscreen idx> <front w> <title w/chars> <audio w/chars> <agents w>
+#          <bar display> <nsscreen idx> <front w> <title w/chars> <audio w/chars>
 scenario() {
   local name=$1 screens=$2 displays_json=$3 profile=$4 bar_display=$5 nsidx=$6
   local dir="$TMP/$1"
@@ -59,16 +59,13 @@ EOF
   check "battery fixed width, power events"              "$(has 'battery.*label.width=36 .*battery power_source_change'; echo $?)"
   check "battery in right_pill"                          "$(has 'bracket right_pill.* battery sep.battery '; echo $?)"
 
-  local front title audio next
-  if [[ "$profile" == wide ]]; then front=140 title=380/60 audio=200/32 next=36/288/384
-  else                              front=80  title=150/24 audio=110/16 next=18/144/192
+  local front title audio
+  if [[ "$profile" == wide ]]; then front=140 title=380/60 audio=200/32
+  else                              front=80  title=150/24 audio=110/16
   fi
   check "front_app width=$front"                         "$(has "front_app.*width=$front "; echo $?)"
   check "window_title width=${title%/*} chars=${title#*/}" "$(has "window_title.*label.max_chars=${title#*/} .*label.width=${title%/*} "; echo $?)"
   check "audio_source width=${audio%/*} chars=${audio#*/}" "$(has "audio_source.*label.width=${audio%/*} .*label.max_chars=${audio#*/} "; echo $?)"
-  IFS=/ read -r chars nw scroll <<<"$next"
-  check "agents.next chars=$chars width=$nw scroll=$scroll" "$(has "agents.next.*label.max_chars=$chars label.width=$nw label.scroll_duration=$scroll "; echo $?)"
-  check "agents items in right_pill"                     "$(has 'bracket right_pill.* agents agents.blocked agents.total agents.pi agents.next '; echo $?)"
   check "usage popup rows exist"                         "$(has 'claude_usage.opencode popup.claude_usage'; echo $?)"
 }
 
