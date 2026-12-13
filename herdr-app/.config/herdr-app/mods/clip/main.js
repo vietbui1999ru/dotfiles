@@ -10,7 +10,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import {
-	props, run, closeOverlay, notify, theme, home, exec, readTextFile, writeTextFile,
+	props, run, closeOverlay, notify, theme, home, exec, readTextFile, writeTextFile, setShared,
 } from "herdr";
 import { KEY_TABLE, LIMIT, add, deleteAt, filter as filterList, readList, rowText, stateDir, writeList } from "./history.js";
 
@@ -25,6 +25,8 @@ export default class Clip extends View {
 		this.selection = 0;
 		this.query = "";
 		this.filtering = false;
+		// The keymaps mod lists these keys; shared state is how one mod hands a table to another.
+		setShared("keys.clip", KEY_TABLE);
 		this.load(cx);
 	}
 
@@ -34,7 +36,8 @@ export default class Clip extends View {
 			const io = this.io();
 			let stored = [];
 			try {
-				stored = (await readList(io)).list;
+				const history = await readList(io);
+				stored = history.list;
 			} catch (e) {
 				console.error("clip: reading the history:", e?.message ?? e);
 			}
@@ -46,16 +49,16 @@ export default class Clip extends View {
 				console.error("clip: reading the clipboard:", e?.message ?? e);
 			}
 			const next = add(stored, fresh, Date.now());
-			if (next !== stored) {
-				this.list = next;
-				try {
-					const { raw } = await readList(io);
-					await writeList(next, io, raw);
-				} catch (e) {
-					console.error("clip: saving the history:", e?.message ?? e);
-				}
-			} else {
-				this.list = stored;
+			this.list = next;
+			if (next === stored) {
+				cx.notify();
+				return;
+			}
+			try {
+				const { raw } = await readList(io);
+				await writeList(next, io, raw);
+			} catch (e) {
+				console.error("clip: saving the history:", e?.message ?? e);
 			}
 			cx.notify();
 		});
@@ -200,4 +203,6 @@ function clock(at) {
 	return `${hours}:${minutes}`;
 }
 
+// The key table travels on to the keymaps mod through shared state, not an import: the loader
+// refuses a module path outside a mod's own folder.
 export { KEY_TABLE };

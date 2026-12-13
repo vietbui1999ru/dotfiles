@@ -13,9 +13,9 @@ import { View, div } from "gpui-kit";
 import { v_flex } from "gpui-base";
 import {
 	props, run, focused, panes, terminalRows, closeOverlay, notify, theme, home, exec,
-	readTextFile, writeTextFile,
+	readTextFile, writeTextFile, setShared,
 } from "herdr";
-import { step, normalizeKey, windowFor, statusLine } from "./logic.js";
+import { step, normalizeKey, windowFor, statusLine, KEY_TABLE } from "./logic.js";
 
 // The visible rows when panes() reports no scroll (the alternate screen, a missing view).
 const PAGE_FALLBACK = 24;
@@ -31,6 +31,8 @@ export default class CopyMode extends View {
 		this.state = null;
 		this.terminal = null;
 		this.exited = false;
+		// The keymaps mod lists these keys; shared state is how one mod hands a table to another.
+		setShared("keys.copy-mode", KEY_TABLE);
 		this.start(cx);
 	}
 

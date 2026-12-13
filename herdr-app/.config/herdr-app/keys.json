@@ -81,6 +81,7 @@
       }
     },
     "cmd-ctrl-r": "workspaces.restart",
+    "cmd-ctrl-/": "mod.open:keymaps",
     "cmd-;": "mod.open:leader"
   },
   "layout:herdr-pi": {
