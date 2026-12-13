@@ -31,6 +31,7 @@ export const LEADER_MAP = {
   s: { key: "s", label: "Split right", group: "Panes", command: "pane.split", args: { direction: "right" } },
   v: { key: "v", label: "Split down", group: "Panes", command: "pane.split", args: { direction: "down" } },
   x: { key: "x", label: "Close pane", group: "Panes", command: "pane.close" },
+  y: { key: "y", label: "Copy mode", group: "Panes", command: "mod.open", args: { name: "copy-mode" } },
   z: { key: "z", label: "Zoom pane", group: "Panes", command: "pane.zoom" },
   r: { key: "r", label: "Resize mode", group: "Panes", mode: "resize" },
 
