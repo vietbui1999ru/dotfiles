@@ -227,3 +227,11 @@ test("keyLines names the line each binding sits on, per section", () => {
 	assert.equal(lines["global:command"], undefined);
 	assert.equal(lines["global:args"], undefined);
 });
+
+test("herdrRows reads an object binding that comes back as its JSON text", () => {
+	const rows = K.herdrRows([{ section: "global", keys: "cmd-ctrl-l", action: '{"command":"layout.switch","args":{"name":"herdr-pi"}}' }]);
+	assert.equal(rows[0].command, "layout.switch");
+	assert.deepEqual(rows[0].args, { name: "herdr-pi" });
+	const plain = K.herdrRows([{ section: "global", keys: "cmd-d", action: "pane.split:right" }], () => "direction");
+	assert.equal(plain[0].command, "pane.split", "a plain string is still a command");
+});

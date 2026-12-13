@@ -216,9 +216,10 @@ export function herdrRows(bindings, firstArg = () => null) {
 	return (bindings ?? []).map((binding) => {
 		const action = binding.action;
 		const row = { scope: binding.section, keys: binding.keys, action };
-		if (action && typeof action === "object") {
-			row.command = action.command ?? null;
-			row.args = action.args ?? null;
+		const object = action && typeof action === "object" ? action : asBindingObject(action);
+		if (object) {
+			row.command = object.command ?? null;
+			row.args = object.args ?? null;
 			return row;
 		}
 		const text = String(action ?? "");
@@ -230,6 +231,17 @@ export function herdrRows(bindings, firstArg = () => null) {
 		row.args = argument ? { [argument]: value } : null;
 		return row;
 	});
+}
+
+// keys() may hand an object binding back as its JSON text, so read that shape too.
+function asBindingObject(action) {
+	if (typeof action !== "string" || !action.startsWith("{")) return null;
+	try {
+		const parsed = JSON.parse(action);
+		return parsed && typeof parsed === "object" ? parsed : null;
+	} catch {
+		return null;
+	}
 }
 
 // "pane.split:right" is pane.split with "right"; "space.new:{work}" keeps the braces.
