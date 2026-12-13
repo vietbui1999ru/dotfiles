@@ -134,6 +134,16 @@
       }
     },
     "cmd-ctrl-[": "mod.open:copy-mode",
-    "cmd-ctrl-y": "mod.open:clip"
+    "cmd-ctrl-y": "mod.open:clip",
+    "ctrl-h": "nav.left",
+    "ctrl-j": "nav.down",
+    "ctrl-k": "nav.up",
+    "ctrl-l": "nav.right",
+    "cmd-k": {
+      "command": "terminal.send_key",
+      "args": {
+        "keys": "ctrl-l"
+      }
+    }
   }
 }

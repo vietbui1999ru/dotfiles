@@ -74,6 +74,16 @@
               "content": {
                 "mod": "workspaces"
               }
+            },
+            {
+              "id": "nav",
+              "type": "block",
+              "size": {
+                "px": 0
+              },
+              "content": {
+                "mod": "nav"
+              }
             }
           ]
         },
