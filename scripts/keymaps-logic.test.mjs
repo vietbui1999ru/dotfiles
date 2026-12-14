@@ -50,6 +50,29 @@ test("the real keys.json sends the layout shortcut to herdr", () => {
 	assert.deepEqual(row.args, { name: "herdr" });
 });
 
+test("the easy chords are bound in keys.json with a description", () => {
+	const rows = herdr();
+	const byKey = (keys) => rows.find((r) => r.keys === keys);
+	assert.equal(byKey("cmd-ctrl-s").command, "pane.split");
+	assert.deepEqual(byKey("cmd-ctrl-s").args, { direction: "right" });
+	assert.equal(byKey("cmd-ctrl-d").command, "pane.split");
+	assert.deepEqual(byKey("cmd-ctrl-d").args, { direction: "down" });
+	assert.equal(byKey("cmd-ctrl-u").command, "tab.prev");
+	assert.equal(byKey("cmd-ctrl-i").command, "tab.next");
+	const copyMode = byKey("cmd-ctrl-c");
+	assert.equal(copyMode.scope, "terminal");
+	assert.equal(copyMode.command, "mod.open");
+	// The hard chords stay as aliases.
+	assert.equal(byKey("cmd-ctrl-%").command, "pane.split");
+	assert.equal(byKey('cmd-ctrl-"').command, "pane.split");
+	assert.equal(byKey("cmd-ctrl-[").command, "mod.open");
+
+	const descs = JSON.parse(readFileSync(new URL("../herdr-app/.config/herdr-app/keymaps.desc.json", import.meta.url), "utf8"));
+	for (const id of ["global:cmd-ctrl-s", "global:cmd-ctrl-d", "global:cmd-ctrl-u", "global:cmd-ctrl-i", "terminal:cmd-ctrl-c"]) {
+		assert.equal(typeof descs[id], "string", `description for ${id}`);
+	}
+});
+
 test("every term must match, so a term nothing has gives an empty list", () => {
 	const rows = K.rank(K.describeAll(herdr(), {}, {}), "splt zzzz");
 	assert.deepEqual(rows, []);
