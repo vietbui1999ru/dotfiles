@@ -34,6 +34,12 @@ export function normalizeKey(event) {
 	const mods = event.modifiers ?? {};
 	if (mods.control) return `ctrl-${key}`;
 	if (mods.alt || mods.platform || mods.function) return `alt-${key}`;
+	// A shifted letter arrives as the lower-case key plus shift, so G reads as g without this.
+	// The character the keystroke types is the exact answer when the event carries it.
+	if (mods.shift) {
+		if (typeof event.key_char === "string" && event.key_char) return event.key_char;
+		if (key.length === 1) return key.toUpperCase();
+	}
 	return key;
 }
 

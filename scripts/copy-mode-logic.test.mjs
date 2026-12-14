@@ -24,8 +24,23 @@ test("normalizeKey turns a ctrl chord into ctrl-<key> and leaves a plain key alo
 	assert.equal(C.normalizeKey({ key: "u", modifiers: { control: true } }), "ctrl-u");
 	assert.equal(C.normalizeKey({ key: "h", modifiers: {} }), "h");
 	assert.equal(C.normalizeKey({ key: "up", modifiers: {} }), "up");
-	assert.equal(C.normalizeKey({ key: "v", modifiers: { shift: true } }), "v");
+	assert.equal(C.normalizeKey({ key: "v", modifiers: { shift: true } }), "V");
+	assert.equal(C.normalizeKey({ key: "g", key_char: "G", modifiers: { shift: true } }), "G");
 	assert.equal(C.normalizeKey(null), null);
+});
+
+test("a shifted letter is the capital key: G, V and Y given as the lower-case key plus shift", () => {
+	const out = (key, cursor = { row: 1, col: 1 }) =>
+		C.step(state({ total: 3, cursor }), C.normalizeKey({ key, modifiers: { shift: true } }), rows(0, ["abc", "def", "ghi"]));
+	assert.equal(out("g").state.cursor.row, 2, "G goes to the last row");
+	assert.equal(out("g", { row: 0, col: 0 }).state.cursor.row, 2, "G goes to the last row from the top");
+	assert.equal(out("v").state.mode, "vline", "V starts a line selection");
+	assert.deepEqual(out("y").actions, [
+		{ command: "terminal.select", args: { at: { row: 1, col: 0 }, mode: "line" } },
+		{ command: "terminal.copy" },
+		{ effect: "copy" },
+		{ effect: "close" },
+	], "Y copies the cursor's line");
 });
 
 test("h and l move one cell and clamp at both line ends", () => {
