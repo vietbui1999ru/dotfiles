@@ -46,6 +46,7 @@ hc_bin=${HC_BIN_PATH:-hc}
 herdr_app_bin=${HERDR_APP_BIN_PATH:-herdr-app}
 settle_seconds=${PI_VIEW_APP_SETTLE:-15}
 poll_seconds=${PI_VIEW_APP_POLL:-2}
+close_wait=${PI_VIEW_APP_CLOSE_WAIT:-5}
 
 # Pi's own session id names the terminal, the pane file, and the exit file.
 session_id=""
@@ -62,7 +63,8 @@ pane_file=$run_dir/${session_id}.pane
 exit_file=$run_dir/${session_id}.exit
 prompt_file=$run_dir/${session_id}.prompt
 token_file=$run_dir/${session_id}.token
-rm -f -- $pane_file
+rc_file=$run_dir/${session_id}.rc
+rm -f -- $pane_file $rc_file
 
 # hc terminal names: 1-32 of a-z 0-9 - _.
 name=${(L)session_id}
@@ -100,9 +102,9 @@ if [[ $mode == tui ]]; then
 else
   # view and live: only the viewer goes in the terminal. Pi runs in this process below.
   if [[ $mode == live ]]; then
-    program=(node "$script_dir/pi-tail.mjs" --session-id "$session_id" --cwd "$PWD" --watch-pid $$ --input "$run_dir/${session_id}.in")
+    program=(node "$script_dir/pi-tail.mjs" --session-id "$session_id" --cwd "$PWD" --watch-pid $$ --rc-file "$rc_file" --input "$run_dir/${session_id}.in")
   else
-    program=(node "$script_dir/pi-tail.mjs" --session-id "$session_id" --cwd "$PWD" --watch-pid $$)
+    program=(node "$script_dir/pi-tail.mjs" --session-id "$session_id" --cwd "$PWD" --watch-pid $$ --rc-file "$rc_file")
   fi
 fi
 
@@ -185,7 +187,9 @@ if [[ $mode == tui ]]; then
 fi
 
 # view and live: run Pi here, in this process, so it sees this environment and pueue's
-# kill reaches it. The viewer in the terminal ends with the terminal, which is killed below.
+# kill reaches it. Pi's exit code goes to the rc file; the viewer then exits with that
+# code, so hc reports the real result to a parent agent. A kill would report SIGHUP.
+# hc kill runs only when the terminal is still live after close_wait seconds.
 if [[ $mode == live ]]; then
   node "$script_dir/pi-live.mjs" -- "$@"
 else
@@ -193,6 +197,16 @@ else
 fi
 rc=$?
 node "$script_dir/pi-checks.mjs" "$PWD" "$session_id" --no-steer
-"$hc_bin" kill "$address" >/dev/null 2>&1 || true
-rm -f -- $pane_file
+print -r -- $rc >| $rc_file
+deadline=$(( $(now_seconds) + close_wait ))
+for (( ;; )); do
+  info=$(hc_get "$address")
+  [[ -z $info || $(jq -r '.state // ""' <<< "$info" 2>/dev/null) == finished ]] && break
+  if (( $(now_seconds) >= deadline )); then
+    "$hc_bin" kill "$address" >/dev/null 2>&1 || true
+    break
+  fi
+  (( poll_seconds > 0 )) && sleep 0.25
+done
+rm -f -- $pane_file $rc_file
 exit $rc
