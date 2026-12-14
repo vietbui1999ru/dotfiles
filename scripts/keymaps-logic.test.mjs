@@ -245,6 +245,16 @@ test("the helper's own keys come from a key map and can be rebound", () => {
 	assert.equal(K.keyAction("space", { nextMatch: ["space"] }), "nextMatch");
 });
 
+test("shouldYield only when the leader has an overlay or a sticky mode", () => {
+	assert.equal(K.shouldYield({ overlay: null, mode: null }), false);
+	assert.equal(K.shouldYield({}), false);
+	assert.equal(K.shouldYield(), false);
+	assert.equal(K.shouldYield({ overlay: "overlay-3", mode: null }), true, "a leader prefix started");
+	assert.equal(K.shouldYield({ overlay: null, mode: "resize" }), true, "resize mode is active");
+	assert.equal(K.shouldYield({ overlay: null, mode: "space" }), true, "space mode is active");
+	assert.equal(K.shouldYield({ overlay: "overlay-3", mode: "space" }), true);
+});
+
 test("scopeIndex follows the configured source order", () => {
 	const sources = ["herdr", "leader", "copy-mode", "clip", "nvim"];
 	assert.equal(K.scopeIndex("global", sources), 0);

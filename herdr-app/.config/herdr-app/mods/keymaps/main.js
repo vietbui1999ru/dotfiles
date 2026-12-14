@@ -9,12 +9,15 @@
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { props, run, closeOverlay, notify, theme, home, exec, readTextFile, writeTextFile, checking } from "herdr";
-import { DEFAULT_CONFIG, ROW_PX, complete, descWith, keyAction, preview, rank, wheelStep } from "./logic.js";
+import { props, run, closeOverlay, notify, theme, home, exec, readTextFile, writeTextFile, checking, shared } from "herdr";
+import { DEFAULT_CONFIG, ROW_PX, complete, descWith, keyAction, preview, rank, shouldYield, wheelStep } from "./logic.js";
 import { cacheAge, descPath, dumpNvim, loadConfig, loadRows, missingSources } from "./sources.js";
 
 const VISIBLE = 12;
 const DAY = 24 * 60 * 60 * 1000;
+// How often the dialog checks whether the leader has taken the keys. Shared state has no
+// subscription, so it is polled.
+const LEADER_POLL_MS = 150;
 
 export default class Keymaps extends View {
 	init(_p, cx) {
@@ -30,6 +33,14 @@ export default class Keymaps extends View {
 		// A check has no keys to read and must not run the nvim dump.
 		if (checking()) return;
 		this.load(cx, false);
+		cx.timer.every(LEADER_POLL_MS, () => this.yieldToLeader());
+	}
+
+	// The leader owns the keys while its overlay is open or a sticky mode is active. Closing here
+	// lets the leader's next press reach the leader instead of this list.
+	yieldToLeader() {
+		if (!shouldYield({ overlay: shared("leader.overlay"), mode: shared("leader.mode") })) return;
+		closeOverlay(props().overlay);
 	}
 
 	// Reads every source, dumping nvim's maps first when the cache is missing or a day old.
