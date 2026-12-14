@@ -90,6 +90,13 @@ export default class CopyMode extends View {
 		return pane?.scroll?.len ?? PAGE_FALLBACK;
 	}
 
+	// The pane's history scroll, or null on the alternate screen. Its rows count from the oldest
+	// history, the same as a terminalRows row, so the cursor row can be kept inside it.
+	paneScroll() {
+		const pane = panes().find((p) => p.terminal === this.terminal);
+		return pane?.scroll ?? null;
+	}
+
 	// The rows around `row`: the cursor's row, or the row a far jump lands on, so the column is
 	// clamped against the row the cursor really lands on.
 	readRows(row = this.state.cursor.row) {
@@ -103,9 +110,10 @@ export default class CopyMode extends View {
 		if (!this.state) return;
 		const key = normalizeKey(event);
 		if (!key) return;
-		const rows = this.readRows(targetRow(this.state, key));
+		const scroll = this.paneScroll();
+		const rows = this.readRows(targetRow({ ...this.state, scroll }, key));
 		if (!rows) return;
-		const out = step({ ...this.state, total: rows.total, page: this.pageRows() }, key, rows);
+		const out = step({ ...this.state, total: rows.total, page: this.pageRows(), scroll }, key, rows);
 		this.state = out.state;
 		for (const action of out.actions) this.act(action, cx);
 		cx.notify();

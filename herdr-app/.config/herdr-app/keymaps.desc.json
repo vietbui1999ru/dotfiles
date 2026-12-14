@@ -16,6 +16,8 @@
   "global:cmd-ctrl-p": "New agent",
   "global:cmd-ctrl-o": "Next agent",
   "global:cmd-ctrl-m": "Agent monitor",
+  "global:cmd-ctrl-a": "Jump to the agent that needs you",
+  "leader:cmd-; A": "Jump to attention",
   "terminal:shift-pageup": "Scroll one page up the history",
   "terminal:shift-pagedown": "Scroll one page down the history",
   "terminal:cmd-shift-up": "Scroll three lines up",

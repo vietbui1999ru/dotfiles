@@ -138,9 +138,9 @@ test("the page size falls back to 24 rows", () => {
 	assert.equal(C.step(state({ total: 40, page: 0, cursor: { row: 20, col: 0 } }), "ctrl-b", view).state.cursor.row, 0);
 });
 
-test("a move in NORMAL mode selects the one cell under the cursor", () => {
+test("a move in NORMAL mode selects the one cell under the cursor, with to so the view follows", () => {
 	const out = C.step(state(), "l", rows(0, ["abc"]));
-	assert.deepEqual(out.actions, [{ command: "terminal.select", args: { at: { row: 0, col: 1 } } }]);
+	assert.deepEqual(out.actions, [{ command: "terminal.select", args: { at: { row: 0, col: 1 }, to: { row: 0, col: 1 } } }]);
 });
 
 test("v starts a character selection from the cursor and v again returns to NORMAL", () => {
@@ -155,7 +155,7 @@ test("v starts a character selection from the cursor and v again returns to NORM
 	const closed = C.step(moved.state, "v", rows(0, ["abc"]));
 	assert.equal(closed.state.mode, "normal");
 	assert.equal(closed.state.anchor, null);
-	assert.deepEqual(closed.actions, [{ command: "terminal.select", args: { at: { row: 0, col: 2 } } }]);
+	assert.deepEqual(closed.actions, [{ command: "terminal.select", args: { at: { row: 0, col: 2 }, to: { row: 0, col: 2 } } }]);
 });
 
 test("V selects whole lines: the select command carries mode line", () => {
@@ -262,4 +262,135 @@ test("a missing rows window still moves and clamps, so a read failure is not a c
 	const out = C.step(state({ total: 2 }), "j", null);
 	assert.equal(out.state.cursor.row, 1);
 	assert.equal(press({ key: "h", modifiers: {} }).state.cursor.col, 0);
+});
+
+// A state with the cursor at row 40 in a view of rows 35..44 of 100, for the view keys.
+const viewState = (over = {}) => state({
+	total: 100,
+	page: 10,
+	cursor: { row: 40, col: 2 },
+	scroll: { total: 100, offset: 35, len: 10, from_bottom: 55 },
+	...over,
+});
+
+const viewStep = (event, over = {}) => C.step(viewState(over), C.normalizeKey(typeof event === "string" ? { key: event, modifiers: {} } : event), rows(0, ["abc"]));
+
+// The lines of the scroll action at the front of an action list, 0 when there is none.
+const scrollLines = (out) => (out.actions[0]?.command === "terminal.scroll" ? out.actions[0].args.lines : 0);
+
+test("followScroll keeps the cursor inside the view: above, inside, below", () => {
+	const scroll = { total: 100, offset: 10, len: 10, from_bottom: 80 };
+	assert.equal(C.followScroll(5, scroll), -5, "above the view scrolls up by the rows out");
+	assert.equal(C.followScroll(9, scroll), -1);
+	assert.equal(C.followScroll(10, scroll), 0, "the top row is visible");
+	assert.equal(C.followScroll(19, scroll), 0, "the bottom row is visible");
+	assert.equal(C.followScroll(20, scroll), 1, "below the view scrolls down by the rows out");
+	assert.equal(C.followScroll(25, scroll), 6);
+});
+
+test("followScroll: a null scroll (the alternate screen) or an empty view does nothing", () => {
+	assert.equal(C.followScroll(25, null), 0);
+	assert.equal(C.followScroll(25, undefined), 0);
+	assert.equal(C.followScroll(25, { total: 100, offset: 10, len: 0, from_bottom: 90 }), 0);
+});
+
+test("a NORMAL select carries to, so Herdr follows the cursor with the view", () => {
+	const out = C.step(state(), "l", rows(0, ["abc"]));
+	assert.deepEqual(out.actions, [{ command: "terminal.select", args: { at: { row: 0, col: 1 }, to: { row: 0, col: 1 } } }]);
+	// Leave a visual selection: the one-cell select that follows also carries to.
+	const visual = C.step(state(), "v", rows(0, ["abc"]));
+	const closed = C.step(visual.state, "v", rows(0, ["abc"]));
+	assert.deepEqual(closed.actions, [{ command: "terminal.select", args: { at: { row: 0, col: 0 }, to: { row: 0, col: 0 } } }]);
+});
+
+test("a move below the view scrolls it down so the cursor stays visible", () => {
+	const out = C.step(viewState({ cursor: { row: 19, col: 0 }, scroll: { total: 100, offset: 10, len: 10, from_bottom: 80 } }), "j", rows(0, ["abc"]));
+	assert.equal(out.state.cursor.row, 20);
+	assert.deepEqual(out.actions, [
+		{ command: "terminal.scroll", args: { lines: 1 } },
+		{ command: "terminal.select", args: { at: { row: 20, col: 0 }, to: { row: 20, col: 0 } } },
+	]);
+});
+
+test("a move above the view scrolls it up so the cursor stays visible", () => {
+	const out = C.step(viewState({ cursor: { row: 10, col: 0 }, scroll: { total: 100, offset: 10, len: 10, from_bottom: 80 } }), "k", rows(0, ["abc"]));
+	assert.equal(out.state.cursor.row, 9);
+	assert.equal(scrollLines(out), -1);
+});
+
+test("a move inside the view does not scroll it", () => {
+	assert.equal(scrollLines(viewStep("j", { cursor: { row: 41, col: 0 } })), 0);
+});
+
+test("ctrl-e and ctrl-y scroll the view one line and keep the cursor on screen", () => {
+	const down = viewStep({ key: "e", modifiers: { control: true } });
+	assert.equal(scrollLines(down), 1, "ctrl-e scrolls down one line");
+	assert.equal(down.state.cursor.row, 40, "a cursor inside the new view stays put");
+	assert.deepEqual(down.actions[1], { command: "terminal.select", args: { at: { row: 40, col: 0 }, to: { row: 40, col: 0 } } });
+
+	const up = viewStep({ key: "y", modifiers: { control: true } });
+	assert.equal(scrollLines(up), -1, "ctrl-y scrolls up one line");
+	assert.equal(up.state.cursor.row, 40);
+
+	const top = viewStep({ key: "e", modifiers: { control: true } }, { cursor: { row: 35, col: 0 } });
+	assert.equal(top.state.cursor.row, 36, "a cursor at the top row moves down with the view");
+
+	const bottom = viewStep({ key: "y", modifiers: { control: true } }, { cursor: { row: 44, col: 0 } });
+	assert.equal(bottom.state.cursor.row, 43, "a cursor at the bottom row moves up with the view");
+});
+
+test("ctrl-e stops scrolling at the end of the history", () => {
+	const out = C.step(viewState({ cursor: { row: 95, col: 0 }, scroll: { total: 100, offset: 90, len: 10, from_bottom: 0 } }), "ctrl-e", rows(0, ["abc"]));
+	assert.equal(scrollLines(out), 0);
+	assert.equal(out.state.cursor.row, 95);
+});
+
+test("zz, zt and zb put the cursor row at the middle, top and bottom of the view", () => {
+	const zz = viewStep("zz");
+	assert.equal(scrollLines(zz), 1, "row 40 is already the middle of 35..44");
+	assert.equal(zz.state.cursor.row, 40);
+	assert.equal(zz.state.scroll.offset, 36);
+
+	const zt = viewStep("zt");
+	assert.equal(scrollLines(zt), 5);
+	assert.equal(zt.state.cursor.row, 40);
+
+	const zb = viewStep("zb");
+	assert.equal(scrollLines(zb), -4);
+	assert.equal(zb.state.cursor.row, 40);
+
+	// A cursor at the first row cannot be put at the middle: the view clamps at row 0.
+	const first = C.step(viewState({ cursor: { row: 0, col: 0 }, scroll: { total: 100, offset: 0, len: 10, from_bottom: 90 } }), "zz", rows(0, ["abc"]));
+	assert.equal(scrollLines(first), 0);
+	assert.equal(first.state.scroll.offset, 0);
+});
+
+test("H, M and L move the cursor to the top, middle and bottom row of the view", () => {
+	assert.equal(viewStep("H").state.cursor.row, 35);
+	assert.equal(viewStep("M").state.cursor.row, 39);
+	assert.equal(viewStep("L").state.cursor.row, 44);
+	assert.equal(scrollLines(viewStep("H")), 0, "the view already holds the cursor row");
+});
+
+test("a shifted H, M or L arrives as the lowercase key plus shift", () => {
+	// normalizeKey is what main.js calls first; the letter plus shift is the capital key.
+	for (const [lower, row] of [["h", 35], ["m", 39], ["l", 44]]) {
+		const key = C.normalizeKey({ key: lower, modifiers: { shift: true } });
+		assert.equal(key, lower.toUpperCase());
+		assert.equal(C.step(viewState(), key, rows(0, ["abc"])).state.cursor.row, row);
+	}
+});
+
+test("targetRow reads the view row that H, M and L land on", () => {
+	const s = viewState();
+	assert.equal(C.targetRow(s, "H"), 35);
+	assert.equal(C.targetRow(s, "M"), 39);
+	assert.equal(C.targetRow(s, "L"), 44);
+});
+
+test("the key table lists the view keys", () => {
+	const listed = C.KEY_TABLE.flatMap((entry) => entry.keys.split(" "));
+	for (const key of ["ctrl-e", "ctrl-y", "zz", "zt", "zb", "H", "M", "L"]) {
+		assert.ok(listed.includes(key), `key ${key} is in KEY_TABLE`);
+	}
 });

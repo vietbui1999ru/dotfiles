@@ -10,7 +10,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { props, run, closeOverlay, notify, theme, home, exec, readTextFile, writeTextFile, checking } from "herdr";
-import { DEFAULT_CONFIG, complete, descWith, keyAction, preview, rank } from "./logic.js";
+import { DEFAULT_CONFIG, ROW_PX, complete, descWith, keyAction, preview, rank, wheelStep } from "./logic.js";
 import { cacheAge, descPath, dumpNvim, loadConfig, loadRows, missingSources } from "./sources.js";
 
 const VISIBLE = 12;
@@ -25,6 +25,7 @@ export default class Keymaps extends View {
 		this.drafted = [];
 		this.query = "";
 		this.selection = 0;
+		this.wheelCarry = 0;
 		this.note = "Loading";
 		// A check has no keys to read and must not run the nvim dump.
 		if (checking()) return;
@@ -107,6 +108,14 @@ export default class Keymaps extends View {
 		if (!this.drafted.length) return;
 		this.selection = Math.max(0, Math.min(this.selection + delta, this.drafted.length - 1));
 		cx.notify();
+	}
+
+	// A wheel or trackpad gesture over the list moves the selection by whole rows. The fraction of
+	// a row that does not make a step yet is kept, so a slow trackpad scroll still moves.
+	onWheel(event, cx) {
+		const { rows, carry } = wheelStep(this.wheelCarry, event.delta_lines?.y, event.delta?.y, ROW_PX);
+		this.wheelCarry = carry;
+		if (rows) this.move(rows, cx);
 	}
 
 	selected() {
@@ -210,12 +219,14 @@ export default class Keymaps extends View {
 			.child(h_flex().gap(6).px(6).py(4).rounded(6).bg(t.input).border_1().border_color(t.border)
 				.child(div().text_color(t.accent).child(">"))
 				.child(div().flex_1().truncate().text_color(this.query ? t.foreground : t.dim).child(this.query || "type to filter · ctrl-e to edit the binding")))
-			.child(v_flex().gap(1).children(shown.map((row, index) => {
+			.child(v_flex().gap(1)
+				.on_scroll_wheel((e, cx) => this.onWheel(e, cx))
+				.children(shown.map((row, index) => {
 				const at = start + index;
 				const isSelected = at === selected;
 				return h_flex().id(`keymaps-${at}`).gap(10).px(6).py(2).rounded(4)
 					.when(isSelected, (el) => el.bg(t.selected))
-					.on_click(() => { this.selection = at; })
+					.on_click((_e, cx) => { this.selection = at; cx.notify(); })
 					.child(div().w(170).truncate().font_semibold().text_color(isSelected ? t.accent : t.accent).child(row.keys))
 					.child(div().flex_1().truncate().text_color(isSelected ? t.foreground : t.muted).child(row.desc ?? ""))
 					.child(div().w(90).truncate().text_size(10).text_color(t.dim).child(row.scope ?? ""));

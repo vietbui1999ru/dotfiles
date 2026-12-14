@@ -280,3 +280,30 @@ test("herdrRows reads an object binding that comes back as its JSON text", () =>
 	const plain = K.herdrRows([{ section: "global", keys: "cmd-d", action: "pane.split:right" }], () => "direction");
 	assert.equal(plain[0].command, "pane.split", "a plain string is still a command");
 });
+
+test("wheelStep turns a pixel delta into whole rows and keeps the fraction", () => {
+	assert.deepEqual(K.wheelStep(0, undefined, 22, 22), { rows: 1, carry: 0 }, "one row down");
+	assert.deepEqual(K.wheelStep(0, undefined, 11, 22), { rows: 0, carry: 0.5 }, "half a row waits");
+	assert.deepEqual(K.wheelStep(0.5, undefined, 11, 22), { rows: 1, carry: 0 }, "two halves make a row");
+	assert.deepEqual(K.wheelStep(0, undefined, -22, 22), { rows: -1, carry: 0 }, "one row up");
+	assert.deepEqual(K.wheelStep(-0.5, undefined, -11, 22), { rows: -1, carry: 0 }, "two half rows up");
+	assert.deepEqual(K.wheelStep(0, undefined, 33, 22), { rows: 1, carry: 0.5 });
+});
+
+test("wheelStep uses the line delta when the device reports one", () => {
+	assert.deepEqual(K.wheelStep(0, 3, 999, 22), { rows: 3, carry: 0 }, "lines win over pixels");
+	assert.deepEqual(K.wheelStep(0.75, 0.5, 0, 22), { rows: 1, carry: 0.25 });
+	assert.deepEqual(K.wheelStep(0, -1.25, 0, 22), { rows: -1, carry: -0.25 });
+});
+
+test("a downward scroll is a positive delta and moves to later rows", () => {
+	// GPUI reports a downward scroll as a positive y delta.
+	assert.ok(K.wheelStep(0, 1, 0, 22).rows > 0);
+	assert.ok(K.wheelStep(0, -1, 0, 22).rows < 0);
+});
+
+test("wheelStep tolerates a missing delta and a bad row height", () => {
+	assert.deepEqual(K.wheelStep(undefined, undefined, undefined, 22), { rows: 0, carry: 0 });
+	assert.deepEqual(K.wheelStep(null, null, 44, 0), { rows: 2, carry: 0 }, "a zero row height falls back to 22");
+	assert.equal(K.ROW_PX, 22);
+});
