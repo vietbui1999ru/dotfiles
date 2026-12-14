@@ -164,13 +164,13 @@ export function commonPrefix(strings) {
 	return prefix;
 }
 
-// Tab: grow the query to the longest common prefix of the matches. When it cannot grow, the
-// caller moves to the next match instead.
+// Tab: grow the query to the longest common prefix of the matches. When it cannot grow, or when
+// the prefix does not start with what was typed, the caller moves to the next match instead.
 export function complete(query, rows) {
 	const { group, rest } = parseQuery(query);
 	const prefix = commonPrefix(rows.map((row) => String(row.keys ?? "")));
-	const longer = prefix.length > rest.length;
-	if (!longer) return { query: query ?? "", advanced: false };
+	const grows = prefix.length > rest.length && prefix.toLowerCase().startsWith(rest.toLowerCase());
+	if (!grows) return { query: query ?? "", advanced: false };
 	const completed = group ? `${group}:${prefix}` : prefix;
 	return { query: completed, advanced: true };
 }

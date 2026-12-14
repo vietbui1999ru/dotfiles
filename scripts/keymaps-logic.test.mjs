@@ -162,6 +162,13 @@ test("descWith leaves a file that already holds the entry alone", () => {
 	assert.equal(out.line, 2);
 });
 
+test("tab never replaces the query with a prefix that leaves it behind", () => {
+	const rows = [{ keys: "cmd-d" }, { keys: "cmd-shift-d" }];
+	assert.deepEqual(K.complete("z", rows), { query: "z", advanced: false }, "a desc match completes nothing");
+	assert.deepEqual(K.complete("sp", rows), { query: "sp", advanced: false }, "a prefix the query does not start");
+	assert.deepEqual(K.complete("CM", rows), { query: "cmd-", advanced: true }, "case does not matter");
+});
+
 test("commonPrefix handles one string, many strings and no shared start", () => {
 	assert.equal(K.commonPrefix(["abc"]), "abc");
 	assert.equal(K.commonPrefix(["abcd", "abce", "abx"]), "ab");
