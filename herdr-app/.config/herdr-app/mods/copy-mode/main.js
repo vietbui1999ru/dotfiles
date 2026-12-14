@@ -163,7 +163,6 @@ export default class CopyMode extends View {
 			.track_focus(this.handle)
 			.on_key_down((e, cx) => { cx.stop_propagation(); this.onKey(e, cx); })
 			.child(div().text_size(12).font_semibold().text_color(state ? t.accent : t.dim).child(statusLine(state)))
-			.child(div().text_size(10).text_color(t.dim).truncate()
-				.child("v select · V line · y copy · Y line copy · / search · q quit"));
+			.child(div().text_size(10).text_color(t.dim).truncate().child(KEY_TABLE.map((key) => key.keys).join(" · ")));
 	}
 }

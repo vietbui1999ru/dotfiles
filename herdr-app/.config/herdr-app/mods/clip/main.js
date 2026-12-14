@@ -185,8 +185,7 @@ export default class Clip extends View {
 					.child(div().flex_1().truncate().text_color(isSelected ? t.foreground : t.muted).child(rowText(entry)))
 					.child(div().text_size(10).text_color(t.dim).child(clock(entry.at)));
 			})))
-			.child(div().text_size(10).text_color(t.dim).truncate()
-				.child("j k move · enter paste · d delete · / filter · esc close"));
+			.child(div().text_size(10).text_color(t.dim).truncate().child(KEY_TABLE.map((key) => key.keys).join(" · ")));
 	}
 }
 
