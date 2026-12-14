@@ -15,7 +15,10 @@ if ! command -v nvim >/dev/null 2>&1; then
 	exit 1
 fi
 
-dump="$state/dump.lua"
+# mktemp so two runs at once cannot write the same Lua file. The trailing slash in TMPDIR on
+# macOS is dropped, and BSD mktemp wants the XXXXXX at the end of the template.
+tmpdir="${TMPDIR:-/tmp}"
+dump="$(mktemp "${tmpdir%/}/herdr-keymaps-dump.XXXXXX")"
 cat >"$dump" <<'LUA'
 -- Runs inside nvim: every normal, visual, select, insert, terminal and operator map, as JSON.
 local modes = { "n", "v", "x", "i", "t", "o" }
@@ -60,5 +63,10 @@ LUA
 
 trap 'rm -f "$dump"' EXIT
 
-HERDR_KEYMAPS_OUT="$out" nvim --headless -c "luafile $dump" +qa
+# -V1 sets 'verbose' at startup, which is when a map records its script and line: without it
+# nearly every row has no file. Ex has no quoting of its own, so the path is quoted as a Lua
+# string instead: a space or a quote in TMPDIR cannot split or end it.
+lua_path=${dump//\\/\\\\}
+lua_path=${lua_path//\'/\\\'}
+HERDR_KEYMAPS_OUT="$out" nvim --headless -V1 -c "lua dofile('$lua_path')" +qa
 echo "keymaps-dump-nvim: $(node -e 'process.stdout.write(String(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).length))' "$out" 2>/dev/null || echo "?") maps in $out"
