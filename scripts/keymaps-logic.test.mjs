@@ -139,6 +139,29 @@ test("tab with no longer prefix asks for the next match instead", () => {
 	assert.deepEqual(K.complete("", rows), { query: "cmd-", advanced: true }, "an empty query grows to the prefix");
 });
 
+test("descWith adds an entry to a file whose last entry has no trailing comma", () => {
+	const file = '{\n"global:cmd-d": "Split right"\n}';
+	const out = K.descWith(file, "copy-mode:y");
+	assert.equal(out.changed, true);
+	assert.deepEqual(JSON.parse(out.text), { "global:cmd-d": "Split right", "copy-mode:y": "" }, "the file still parses");
+	assert.equal(out.text.split("\n")[out.line - 1].trim(), '"copy-mode:y": ""', "the line names the entry");
+});
+
+test("descWith keeps a key that holds a quote or a backslash", () => {
+	const id = 'global:cmd-\\"';
+	const out = K.descWith("{}", id);
+	assert.deepEqual(JSON.parse(out.text), { [id]: "" });
+	assert.equal(out.text.split("\n")[out.line - 1].trim(), `${JSON.stringify(id)}: ""`);
+});
+
+test("descWith leaves a file that already holds the entry alone", () => {
+	const file = '{\n  "global:cmd-d": "Split right"\n}\n';
+	const out = K.descWith(file, "global:cmd-d");
+	assert.equal(out.changed, false);
+	assert.equal(out.text, file);
+	assert.equal(out.line, 2);
+});
+
 test("commonPrefix handles one string, many strings and no shared start", () => {
 	assert.equal(K.commonPrefix(["abc"]), "abc");
 	assert.equal(K.commonPrefix(["abcd", "abce", "abx"]), "ab");

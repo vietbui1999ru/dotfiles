@@ -10,7 +10,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { props, run, closeOverlay, notify, theme, home, exec, readTextFile, writeTextFile, checking } from "herdr";
-import { DEFAULT_CONFIG, complete, keyAction, preview, rank } from "./logic.js";
+import { DEFAULT_CONFIG, complete, descWith, keyAction, preview, rank } from "./logic.js";
 import { cacheAge, descPath, dumpNvim, loadConfig, loadRows, missingSources } from "./sources.js";
 
 const VISIBLE = 12;
@@ -150,20 +150,15 @@ export default class Keymaps extends View {
 		return this.descEntry(row);
 	}
 
+	// The description entry for a key table row, added when it is missing. The file is parsed and
+	// written back whole: the old line insert left the comma before the last entry wrong, and a
+	// key holding a quote or a backslash broke the parse on its own.
 	async descEntry(row) {
 		const path = descPath();
 		const raw = await readTextFile(path).catch(() => null);
-		const text = raw ?? "{\n}\n";
-		const lines = text.split("\n");
-		const needle = `"${row.scope}:${row.keys}":`;
-		let index = lines.findIndex((line) => line.trimStart().startsWith(needle));
-		if (index < 0) {
-			const insertAt = Math.max(0, lines.lastIndexOf("}"));
-			lines.splice(insertAt, 0, `  ${needle} "",`);
-			await writeTextFile(path, lines.join("\n"), raw);
-			index = insertAt;
-		}
-		return { file: path, line: index + 1 };
+		const entry = descWith(raw ?? "", `${row.scope}:${row.keys}`);
+		if (entry.changed) await writeTextFile(path, entry.text, raw ?? null);
+		return { file: path, line: entry.line };
 	}
 
 	// A mod can read the clipboard but not write it, so the text goes through a file.

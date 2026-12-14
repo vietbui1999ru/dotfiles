@@ -271,3 +271,21 @@ export function keyLines(text) {
 	});
 	return lines;
 }
+
+// keymaps.desc.json with an entry for `id`, as { text, line, changed }. The whole file is parsed
+// and written back, so a missing final comma or a quote in a key cannot leave it unparseable.
+export function descWith(text, id) {
+	let descs = {};
+	try {
+		const parsed = JSON.parse(text || "{}");
+		if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) descs = parsed;
+	} catch {
+		descs = {};
+	}
+	const present = Object.prototype.hasOwnProperty.call(descs, id);
+	if (!present) descs[id] = "";
+	const next = present ? (text ?? "") : `${JSON.stringify(descs, null, 2)}\n`;
+	const needle = `${JSON.stringify(id)}:`;
+	const index = next.split("\n").findIndex((line) => line.trimStart().startsWith(needle));
+	return { text: next, line: index < 0 ? 1 : index + 1, changed: !present };
+}
