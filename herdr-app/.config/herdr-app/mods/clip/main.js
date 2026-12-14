@@ -10,7 +10,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import {
-	props, run, closeOverlay, notify, theme, home, exec, readTextFile, writeTextFile, shared, setShared,
+	props, run, closeOverlay, notify, theme, home, exec, readTextFile, writeTextFile, shared, setShared, checking,
 } from "herdr";
 import { KEY_TABLE, LIMIT, add, deleteAt, filter as filterList, readList, rowText, stateDir, updateList } from "./history.js";
 
@@ -27,6 +27,8 @@ export default class Clip extends View {
 		this.filtering = false;
 		// The keymaps mod lists these keys; shared state is how one mod hands a table to another.
 		setShared("keys.clip", KEY_TABLE);
+		// A check has no clipboard to read and no history file to write.
+		if (checking()) return;
 		this.load(cx);
 	}
 

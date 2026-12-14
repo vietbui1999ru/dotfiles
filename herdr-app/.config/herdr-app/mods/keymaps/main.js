@@ -9,7 +9,7 @@
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { props, run, closeOverlay, notify, theme, home, exec, readTextFile, writeTextFile } from "herdr";
+import { props, run, closeOverlay, notify, theme, home, exec, readTextFile, writeTextFile, checking } from "herdr";
 import { DEFAULT_CONFIG, complete, keyAction, preview, rank } from "./logic.js";
 import { cacheAge, descPath, dumpNvim, loadConfig, loadRows, missingSources } from "./sources.js";
 
@@ -26,6 +26,8 @@ export default class Keymaps extends View {
 		this.query = "";
 		this.selection = 0;
 		this.note = "Loading";
+		// A check has no keys to read and must not run the nvim dump.
+		if (checking()) return;
 		this.load(cx, false);
 	}
 
