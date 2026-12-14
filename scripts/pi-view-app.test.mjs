@@ -20,6 +20,7 @@ const args = process.argv.slice(2);
 appendFileSync(process.env.STUB_LOG, JSON.stringify(["hc", ...args]) + "\\n");
 if (args[0] === "run") {
   if (process.env.STUB_HC_RUN_FAIL === "1") process.exit(1);
+  if (process.env.STUB_HC_RUN_FAIL === "parent" && args.includes("--parent")) process.exit(1);
   process.stdout.write(JSON.stringify({ address: process.env.STUB_ADDRESS ?? "t9", state: "live", turn: 0 }) + "\\n");
   process.exit(0);
 }
@@ -312,4 +313,31 @@ test("--mode with no value exits 2 instead of looping", () => {
 	const result = box.run(["--mode"]);
 	assert.equal(result.status, 2);
 	assert.match(result.stderr, /--mode needs a value/);
+});
+
+test("PI_PARENT starts the terminal under that parent, with notes on", () => {
+	const box = sandbox({ getAnswers: [] });
+	box.run(["--mode", "view", "--", ...piRun], { PI_PARENT: "t5c" });
+	const run = hcRunCall(box.calls());
+	assert.equal(run[run.indexOf("--parent") + 1], "t5c");
+	assert.ok(run.includes("--outlive-parent"));
+	for (const flag of ["--no-parent", "--no-notify"]) assert.ok(!run.includes(flag), `unexpected ${flag}`);
+});
+
+test("a malformed PI_PARENT is ignored and the terminal starts detached", () => {
+	const box = sandbox({ getAnswers: [] });
+	box.run(["--mode", "view", "--", ...piRun], { PI_PARENT: "t5c; rm x" });
+	const run = hcRunCall(box.calls());
+	assert.ok(!run.includes("--parent"));
+	assert.ok(run.includes("--no-parent") && run.includes("--no-notify"));
+});
+
+test("when hc refuses the parent, the terminal starts once more without one", () => {
+	const box = sandbox({ getAnswers: [] });
+	const result = box.run(["--mode", "view", "--", ...piRun], { PI_PARENT: "pve2/t4v", STUB_HC_RUN_FAIL: "parent" });
+	const runs = box.calls().filter((call) => call[0] === "hc" && call[1] === "run");
+	assert.equal(runs.length, 2);
+	assert.ok(runs[0].includes("--parent"));
+	assert.ok(!runs[1].includes("--parent") && runs[1].includes("--no-parent") && runs[1].includes("--no-notify"));
+	assert.match(result.stderr, /hc refused parent pve2\/t4v/);
 });

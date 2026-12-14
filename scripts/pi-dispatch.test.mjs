@@ -14,7 +14,7 @@ const SPAWN = join(dirname(fileURLToPath(import.meta.url)), "pi-dispatch");
 
 const PUEUE_STUB = `#!/usr/bin/env node
 import { appendFileSync } from "node:fs";
-appendFileSync(process.env.STUB_LOG, JSON.stringify({ argv: process.argv.slice(2), viewApp: process.env.PI_VIEW_APP, place: process.env.PI_VIEW_PLACE }) + "\\n");
+appendFileSync(process.env.STUB_LOG, JSON.stringify({ argv: process.argv.slice(2), viewApp: process.env.PI_VIEW_APP, place: process.env.PI_VIEW_PLACE, parent: process.env.PI_PARENT }) + "\\n");
 process.stdout.write("42\\n");
 `;
 
@@ -284,4 +284,33 @@ test("a --model outside enabledModels, such as one with shell metacharacters, is
 	assert.equal(result.status, 2);
 	assert.match(result.stderr, /not in enabledModels/);
 	assert.equal(box.queued().length, 0);
+});
+
+test("the parent defaults to HC_TERMINAL_ID and is passed as PI_PARENT", () => {
+	const box = sandbox();
+	box.run(["add", "--tier", "high", "--task-file", box.task], { HC_TERMINAL_ID: "t5c" });
+	assert.equal(box.queued()[0].parent, "t5c");
+});
+
+test("--parent overrides the default; without either PI_PARENT is set empty", () => {
+	const box = sandbox();
+	box.run(["add", "--tier", "high", "--task-file", box.task, "--parent", "pve2/t4v"], { HC_TERMINAL_ID: "t5c" });
+	box.run(["add", "--tier", "high", "--task-file", box.task], { PI_PARENT: "t66" });
+	assert.equal(box.queued()[0].parent, "pve2/t4v");
+	assert.equal(box.queued()[1].parent, "");
+});
+
+test("a --parent that is not an hc address is refused", () => {
+	const box = sandbox();
+	const result = box.run(["add", "--tier", "high", "--task-file", box.task, "--parent", "t5c; rm x"]);
+	assert.equal(result.status, 2, result.stderr);
+	assert.match(result.stderr, /not an hc address/);
+	assert.equal(box.queued().length, 0);
+});
+
+test("a malformed HC_TERMINAL_ID is dropped, not refused", () => {
+	const box = sandbox();
+	const result = box.run(["add", "--tier", "high", "--task-file", box.task], { HC_TERMINAL_ID: "weird id" });
+	assert.equal(result.status, 0, result.stderr);
+	assert.equal(box.queued()[0].parent, "");
 });
