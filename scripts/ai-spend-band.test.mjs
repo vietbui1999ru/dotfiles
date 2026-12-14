@@ -27,6 +27,11 @@ test("bandPx reads the band's px from the real herdr-pi layout", () => {
 	assert.equal(bandPx(layout), 24);
 });
 
+test("bandPx reads the band's px from the real herdr layout", () => {
+	const layout = JSON.parse(readFileSync(new URL("../herdr-app/.config/herdr-app/layouts/herdr.json", import.meta.url), "utf8"));
+	assert.equal(bandPx(layout), 24);
+});
+
 test("bandPx is null when the band is missing", () => {
 	assert.equal(bandPx({ id: "root", children: [] }), null);
 });

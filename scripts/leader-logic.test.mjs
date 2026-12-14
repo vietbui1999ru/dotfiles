@@ -129,10 +129,23 @@ test("sizeOf reads a node's px, and null when the node has none", () => {
 	assert.equal(L.sizeOf(tree, "missing"), null);
 });
 
-test("isHerdrPi is true only for the herdr-pi layout", () => {
+test("isHerdrPi is true for herdr and herdr-pi, false for other layouts", () => {
 	assert.equal(L.isHerdrPi("herdr-pi"), true);
+	assert.equal(L.isHerdrPi("herdr"), true);
 	assert.equal(L.isHerdrPi("main"), false);
 	assert.equal(L.isHerdrPi(""), false);
+});
+
+test("the leader's layout key switches to herdr", () => {
+	assert.deepEqual(L.LEADER_MAP.g.args, { name: "herdr" });
+	assert.equal(L.LEADER_MAP.g.label, "Herdr layout");
+});
+
+test("sidebarBlocks gives each layout its own weights, herdr with the fleet block", () => {
+	assert.deepEqual(L.sidebarBlocks("herdr-pi"), { spaces: 1, agents: 2, focus: 1 });
+	assert.deepEqual(L.sidebarBlocks("herdr"), { spaces: 1, agents: 1, fleet: 1, focus: 1 });
+	assert.deepEqual(L.sidebarBlocks("main"), L.SIDEBAR_BLOCKS);
+	assert.deepEqual(L.sidebarBlocks(null), L.SIDEBAR_BLOCKS);
 });
 
 test("rowsFor returns one group's entries in map order", () => {

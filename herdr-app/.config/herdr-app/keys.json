@@ -78,12 +78,19 @@
     "cmd-ctrl-l": {
       "command": "layout.switch",
       "args": {
-        "name": "herdr-pi"
+        "name": "herdr"
       }
     },
     "cmd-ctrl-r": "workspaces.restart",
     "cmd-ctrl-/": "mod.open:keymaps",
     "cmd-;": "mod.open:leader"
+  },
+  "layout:herdr": {
+    "cmd-;": "ai-spend.leader",
+    "ctrl-h": "nav.left",
+    "ctrl-j": "nav.down",
+    "ctrl-k": "nav.up",
+    "ctrl-l": "nav.right"
   },
   "layout:herdr-pi": {
     "cmd-;": "ai-spend.leader",

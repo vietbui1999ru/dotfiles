@@ -44,6 +44,12 @@ test("'splt rgt' puts the split-right binding first", () => {
 	assert.deepEqual(ranked[0].args, { direction: "right" });
 });
 
+test("the real keys.json sends the layout shortcut to herdr", () => {
+	const row = herdr().find((r) => r.keys === "cmd-ctrl-l");
+	assert.equal(row.command, "layout.switch");
+	assert.deepEqual(row.args, { name: "herdr" });
+});
+
 test("every term must match, so a term nothing has gives an empty list", () => {
 	const rows = K.rank(K.describeAll(herdr(), {}, {}), "splt zzzz");
 	assert.deepEqual(rows, []);

@@ -47,6 +47,12 @@ test("the defaults match the herdr-pi layout's sidebar blocks", () => {
 	assert.deepEqual(L.SIDEBAR_BLOCKS, { spaces: 1, agents: 2, focus: 1 });
 });
 
+test("the herdr layout's defaults add the fleet block at one weight", () => {
+	assert.deepEqual(L.SIDEBAR_BLOCKS_HERDR, { spaces: 1, agents: 1, fleet: 1, focus: 1 });
+	assert.deepEqual(L.sidebarBlocks("herdr"), L.SIDEBAR_BLOCKS_HERDR);
+	assert.deepEqual(L.sidebarBlocks("herdr-pi"), L.SIDEBAR_BLOCKS);
+});
+
 test("resizeBandState lists the divider keys after the sidebar and panel pairs", () => {
 	const items = L.resizeBandState({ sidebar: 268, panel: 368 }).lines[0][0].items;
 	assert.deepEqual(items.map((i) => i.keys), [["h", "l"], ["H", "L"], ["j", "k"], ["J", "K"]]);

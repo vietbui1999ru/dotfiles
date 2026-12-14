@@ -61,7 +61,7 @@ export const LEADER_MAP = {
   m: { key: "m", label: "Monitor", group: "Pi", command: "pi-fleet.monitor" },
   A: { key: "A", label: "Jump to attention", group: "Pi", command: "mod.open", args: { name: "attention" } },
 
-  g: { key: "g", label: "Herdr-pi layout", group: "App", command: "layout.switch", args: { name: "herdr-pi" } },
+  g: { key: "g", label: "Herdr layout", group: "App", command: "layout.switch", args: { name: "herdr" } },
   G: { key: "G", label: "Next layout", group: "App", command: "layout.switch" },
   R: { key: "R", label: "Restart Herdr", group: "App", command: "workspaces.restart" },
   "?": { key: "?", label: "Keymaps", group: "App", command: "mod.open", args: { name: "keymaps" } },
@@ -231,6 +231,9 @@ export function resizeTarget(key) {
 
 // The sidebar's stacked blocks, top to bottom, sized by weight. Defaults match layouts/herdr-pi.json.
 export const SIDEBAR_BLOCKS = { spaces: 1, agents: 2, focus: 1 };
+// layouts/herdr.json splits the sidebar into four blocks: the fleet list sits between agents
+// and focus, so every block starts at one weight.
+export const SIDEBAR_BLOCKS_HERDR = { spaces: 1, agents: 1, fleet: 1, focus: 1 };
 export const WEIGHT_STEP = 0.25;
 export const WEIGHT_MIN = 0.25;
 
@@ -313,7 +316,13 @@ export function sizeOf(root, id) {
   return typeof node?.size?.px === "number" ? node.size.px : null;
 }
 
-// Whether the active layout is herdr-pi, the only layout the resize keys apply to.
+// The block defaults for a layout's sidebar. Both layouts share the divider keys; herdr has the
+// extra fleet block, so the two sets of weights differ.
+export function sidebarBlocks(name) {
+  return name === "herdr" ? SIDEBAR_BLOCKS_HERDR : SIDEBAR_BLOCKS;
+}
+
+// Whether the active layout is one the resize keys apply to: herdr, or the older herdr-pi.
 export function isHerdrPi(name) {
-  return name === "herdr-pi";
+  return name === "herdr-pi" || name === "herdr";
 }

@@ -12,7 +12,7 @@ import { props, run, layout, closeOverlay, shared, setShared, theme, notify } fr
 import {
   GROUPS, BAND_ID, BAND_PX, BAND_HINTS_PX, rowsFor, columnsFor, resolveKey, resizeTarget, nextSize, panelAction,
   panelState, sizeOf, isHerdrPi, keyLabel, mapBandState, resizeBandState, hasBand,
-  dividerTarget, shiftWeights, weightOf, SIDEBAR_BLOCKS, leaderRows,
+  dividerTarget, shiftWeights, weightOf, sidebarBlocks, leaderRows,
 } from "./logic.js";
 
 // Rows a column may hold: a group's heading plus its keys. The overlay is sized for four columns.
@@ -88,14 +88,15 @@ export default class Leader extends View {
     const divider = target ? null : dividerTarget(key);
     if (!target && !divider) { closeOverlay(props().overlay); return; }
     if (!isHerdrPi(shared("layout"))) {
-      notify({ title: "Resize works in herdr-pi", level: "info", timeout: 4000 });
+      notify({ title: "Resize works in herdr and herdr-pi", level: "info", timeout: 4000 });
       closeOverlay(props().overlay);
       return;
     }
     const tree = this.layoutTree();
     if (divider) {
+      const blocks = sidebarBlocks(shared("layout"));
       const { above, below, delta } = divider;
-      const [a, b] = shiftWeights(weightOf(tree, above) ?? SIDEBAR_BLOCKS[above], weightOf(tree, below) ?? SIDEBAR_BLOCKS[below], delta);
+      const [a, b] = shiftWeights(weightOf(tree, above) ?? blocks[above], weightOf(tree, below) ?? blocks[below], delta);
       run("layout.resize", { id: above, weight: a });
       run("layout.resize", { id: below, weight: b });
     } else {

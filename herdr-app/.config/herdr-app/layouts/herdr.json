@@ -1,5 +1,5 @@
 {
-  "id": "root",
+  "id": "herdr",
   "type": "row",
   "options": {
     "pane_gaps": {
@@ -276,6 +276,28 @@
                   "part": "agents"
                 }
               }
+            },
+            {
+              "id": "fleet",
+              "type": "block",
+              "size": {
+                "weight": 1
+              },
+              "min": 90,
+              "content": {
+                "mod": "pi-fleet"
+              }
+            },
+            {
+              "id": "focus",
+              "type": "block",
+              "size": {
+                "weight": 1
+              },
+              "min": 60,
+              "content": {
+                "mod": "workspaces"
+              }
             }
           ]
         },
@@ -402,6 +424,13 @@
                               "bare": true
                             }
                           }
+                        },
+                        {
+                          "id": "pi-changes",
+                          "type": "block",
+                          "content": {
+                            "mod": "pi-changes"
+                          }
                         }
                       ]
                     }
@@ -426,6 +455,36 @@
               "children": []
             }
           ]
+        },
+        {
+          "id": "ai-spend",
+          "type": "block",
+          "size": {
+            "px": 24
+          },
+          "content": {
+            "mod": "ai-spend"
+          }
+        },
+        {
+          "id": "status",
+          "type": "block",
+          "size": {
+            "px": 28
+          },
+          "content": {
+            "mod": "workspace-status"
+          }
+        },
+        {
+          "id": "nav",
+          "type": "block",
+          "size": {
+            "px": 1
+          },
+          "content": {
+            "mod": "nav"
+          }
         },
         {
           "id": "work-bottom",

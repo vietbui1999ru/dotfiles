@@ -2,8 +2,8 @@
 // does with tmux. keys.json sends ctrl-h/j/k/l to this mod, which reads the focused pane and
 // either forwards the key (nvim, vim, fzf, tmux) or moves pane focus.
 //
-// This copy renders nothing. A layout block hosts it (layouts/herdr-pi.json): Herdr delivers
-// "<mod>.<command>" to shown copies only, so a mod with no block never hears a key.
+// This copy renders nothing. A layout block hosts it (layouts/herdr.json and herdr-pi.json):
+// Herdr delivers "<mod>.<command>" to shown copies only, so a mod with no block never hears a key.
 
 import { View, div } from "gpui-kit";
 import { checking, nextCommand, panes, run } from "herdr";
