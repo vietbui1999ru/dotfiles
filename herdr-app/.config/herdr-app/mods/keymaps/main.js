@@ -170,8 +170,18 @@ export default class Keymaps extends View {
 				await exec("mkdir", ["-p", dir]);
 				const current = await readTextFile(file).catch(() => null);
 				await writeTextFile(file, text, current ?? null);
-				await exec(`${home()}/dotfiles/scripts/herdr-copy`, [file]);
-				notify({ title: "Copied " + text, level: "success", timeout: 2500 });
+				// exec rejects only when the program cannot start, so the exit code is the answer.
+				const copied = await exec(`${home()}/dotfiles/scripts/herdr-copy`, [file]);
+				if (copied?.code !== 0) {
+					notify({
+						title: "Could not copy",
+						body: String(copied?.stderr ?? "").trim() || `herdr-copy exited ${copied?.code}`,
+						level: "error",
+						timeout: 5000,
+					});
+					return;
+				}
+				notify({ title: `Copied ${text}`, level: "success", timeout: 2500 });
 				closeOverlay(props().overlay);
 			} catch (e) {
 				notify({ title: "Could not copy", body: String(e?.message ?? e), level: "error", timeout: 5000 });

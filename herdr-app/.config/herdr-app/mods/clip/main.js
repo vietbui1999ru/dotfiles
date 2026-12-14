@@ -151,7 +151,18 @@ export default class Clip extends View {
 				await exec("mkdir", ["-p", stateDir(home())]);
 				const current = await readTextFile(file);
 				await writeTextFile(file, entry.text, current ?? null);
-				await exec(`${home()}/dotfiles/scripts/herdr-copy`, [file]);
+				// exec rejects only when the program cannot start; a copy that exits nonzero wrote
+				// nothing to the clipboard, so the paste would reuse whatever was there.
+				const copied = await exec(`${home()}/dotfiles/scripts/herdr-copy`, [file]);
+				if (copied?.code !== 0) {
+					notify({
+						title: "Clipboard history could not write the clipboard",
+						body: String(copied?.stderr ?? "").trim() || `herdr-copy exited ${copied?.code}`,
+						level: "error",
+						timeout: 6000,
+					});
+					return;
+				}
 			} catch (e) {
 				notify({ title: "Clipboard history could not write the clipboard", body: String(e?.message ?? e), level: "error", timeout: 6000 });
 				return;
