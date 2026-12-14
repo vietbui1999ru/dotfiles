@@ -1,9 +1,10 @@
-// Pure logic for the leader mod: the key map behind cmd-k, how a key press resolves to an
-// entry, the resize step math, and the panel toggle decision. No imports from `herdr` or
-// `gpui-*`, so Node can test it (scripts/leader-logic.test.mjs).
+// Pure logic for the leader mod: the key map behind cmd-;, how a key press resolves to an
+// entry, the resize step math, the space mode keys and the panel toggle decision. No imports
+// from `herdr` or `gpui-*`, so Node can test it (scripts/leader-logic.test.mjs).
 //
 // An entry is { label, group, command, args? } for a one-shot command, or { label, group,
-// mode: "resize" | "panel" ... } for a key that keeps the overlay open or needs the panel state.
+// mode: "resize" | "space" | "panel" ... } for a key that keeps the overlay open or needs the
+// panel state. A space-mode entry may also carry a command, run once on entry.
 
 export const GROUPS = ["Panes", "Tabs", "Spaces", "Panels", "Pi", "App"];
 
@@ -47,8 +48,9 @@ export const LEADER_MAP = {
   8: { key: "8", label: "Tab 8", group: "Tabs", command: "tab.select", args: { index: 8 } },
   9: { key: "9", label: "Tab 9", group: "Tabs", command: "tab.select", args: { index: 9 } },
 
-  "]": { key: "]", label: "Next space", group: "Spaces", command: "space.next" },
-  "[": { key: "[", label: "Previous space", group: "Spaces", command: "space.prev" },
+  "]": { key: "]", label: "Next space", group: "Spaces", command: "space.next", mode: "space" },
+  "[": { key: "[", label: "Previous space", group: "Spaces", command: "space.prev", mode: "space" },
+  Space: { key: "Space", label: "Space mode", group: "Spaces", mode: "space" },
   w: { key: "w", label: "Workspaces", group: "Spaces", command: "workspaces.toggle" },
 
   e: { key: "e", label: "Files panel", group: "Panels", mode: "panel", child: "files" },
@@ -72,8 +74,9 @@ export const LEADER_MAP = {
 export function resolveKey(event) {
   if (!event || typeof event.key !== "string") return null;
   let key = event.key;
-  // GPUI spells named keys in lowercase ("tab"); the map uses the printed name ("Tab").
+  // GPUI spells named keys in lowercase ("tab", "space"); the map uses the printed name.
   if (key === "tab") key = "Tab";
+  if (key === "space") key = "Space";
   if (event.modifiers?.shift && isLower(key)) key = key.toUpperCase();
   return Object.prototype.hasOwnProperty.call(LEADER_MAP, key) ? LEADER_MAP[key] : null;
 }
@@ -197,6 +200,41 @@ export function resizeBandState(sizes) {
     note: "Esc done",
     sizes: { sidebar: sizes?.sidebar ?? null, panel: sizes?.panel ?? null },
   };
+}
+
+// The band's space state: one line, because space mode needs no map. SPACE_HINT is the same
+// text the popup surface draws.
+export const SPACE_HINT = "SPACE  ] j l next  [ k h prev  n p tab  1-9 go  esc done";
+
+export function spaceBandState() {
+  const items = [
+    { keys: ["]", "j", "l"], text: "] j l", label: "next" },
+    { keys: ["[", "k", "h"], text: "[ k h", label: "prev" },
+    { keys: ["n", "p"], text: "n p", label: "tab" },
+    { keys: ["1", "2", "3", "4", "5", "6", "7", "8", "9"], text: "1–9", label: "go" },
+  ];
+  return { v: 1, mode: "space", lines: [[{ group: "Space", items }]], note: "esc done" };
+}
+
+// The keys space mode owns, and what each runs. A key not listed ends the mode.
+export const SPACE_KEYS = {
+  "]": { command: "space.next" },
+  j: { command: "space.next" },
+  l: { command: "space.next" },
+  "[": { command: "space.prev" },
+  k: { command: "space.prev" },
+  h: { command: "space.prev" },
+  n: { command: "tab.next" },
+  p: { command: "tab.prev" },
+  ...Object.fromEntries(
+    [1, 2, 3, 4, 5, 6, 7, 8, 9].map((index) => [String(index), { command: "space.select", args: { index } }]),
+  ),
+};
+
+// The command a space-mode key runs, or null for a key that ends the mode.
+export function spaceAction(key) {
+  if (typeof key !== "string") return null;
+  return Object.prototype.hasOwnProperty.call(SPACE_KEYS, key) ? SPACE_KEYS[key] : null;
 }
 
 // Whether the band is in the layout and shown: the ai-spend node exists and is not hidden.
