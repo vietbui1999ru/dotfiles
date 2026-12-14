@@ -1,3 +1,6 @@
+# deduplicate
+#
+typeset -U path PATH
 # ── History ──────────────────────────────────────────────────────────
 [[ -o interactive ]] && stty -ixon 2>/dev/null
 
@@ -27,6 +30,7 @@ export PATH="$HOME/go/bin:$PATH"
 # mise (replaces pyenv, rbenv, nvm — activates shims and shell completions).
 # Must come before sheldon/starship: both are installed by mise.
 command -v mise &>/dev/null && eval "$(mise activate zsh)"
+export PATH="$HOME/bin/:$PATH"
 
 # ── Sheldon (plugins) ─────────────────────────────────────────────────
 command -v sheldon >/dev/null && eval "$(sheldon source)"
@@ -127,3 +131,17 @@ export BUN_INSTALL="$HOME/.bun"
 export PATH="$BUN_INSTALL/bin:$PATH"
 
 if [ -f "$HOME/.local/bin/env" ]; then . "$HOME/.local/bin/env"; fi
+
+# Generated for envman. Do not edit.
+[ -s "$HOME/.config/envman/load.sh" ] && source "$HOME/.config/envman/load.sh"
+
+# pnpm
+export PNPM_HOME="$HOME/.local/share/pnpm"
+case ":$PATH:" in
+  ":$PNPM_HOME/bin:"*) ;;
+  *) export PATH="$PNPM_HOME/bin:$PATH" ;;
+esac
+# pnpm end
+# >>> ai-gateway >>>
+[ -f "/Users/vietquocbui/.config/ai-gateway/gw.sh" ] && . "/Users/vietquocbui/.config/ai-gateway/gw.sh"
+# <<< ai-gateway <<<

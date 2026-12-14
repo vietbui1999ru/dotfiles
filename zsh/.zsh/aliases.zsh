@@ -38,7 +38,7 @@ alias zp="nvim ~/.zprofile"
 # Restart rather than re-source: a second `source ~/.zshrc` makes
 # fast-syntax-highlighting re-wrap deja's zle-line-init, and deja then chains to
 # the wrapper as its "original", recursing until FUNCNEST on every prompt.
-alias sourced="exec zsh"
+alias reload="exec zsh"
 
 # Misc
 alias python="python3"
@@ -167,6 +167,8 @@ if command -v headroom >/dev/null || [[ -x $HOME/.local/bin/headroom ]]; then
   alias hcodex="$HOME/dotfiles/scripts/headroom-prune; HEADROOM_TELEMETRY=off $HOME/dotfiles/scripts/with-secrets --optional CONTEXT7_API_KEY EXCALIDRAW_API_KEY -- $HOME/dotfiles/scripts/headroom-workflow codex"
   alias hpi="$HOME/dotfiles/scripts/headroom-prune; HEADROOM_TELEMETRY=off $HOME/dotfiles/scripts/headroom-workflow pi"
 fi
+
+alias tailscale="/Applications/Tailscale.app/Contents/MacOS/Tailscale"
 
 # Mesh to pve2 (Tailscale node pve-2-1). See docs/workflows/herdr-paseo-mesh.md.
 # p2 reads the pve2 Paseo daemon password from the macOS Keychain (paseo-pve2)
