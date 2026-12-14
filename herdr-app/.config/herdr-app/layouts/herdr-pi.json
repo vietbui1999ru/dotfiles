@@ -74,16 +74,6 @@
               "content": {
                 "mod": "workspaces"
               }
-            },
-            {
-              "id": "nav",
-              "type": "block",
-              "size": {
-                "px": 0
-              },
-              "content": {
-                "mod": "nav"
-              }
             }
           ]
         },
@@ -206,6 +196,16 @@
           },
           "content": {
             "mod": "workspace-status"
+          }
+        },
+        {
+          "id": "nav",
+          "type": "block",
+          "size": {
+            "px": 1
+          },
+          "content": {
+            "mod": "nav"
           }
         }
       ]

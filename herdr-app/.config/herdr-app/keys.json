@@ -85,7 +85,11 @@
     "cmd-;": "mod.open:leader"
   },
   "layout:herdr-pi": {
-    "cmd-;": "ai-spend.leader"
+    "cmd-;": "ai-spend.leader",
+    "ctrl-h": "nav.left",
+    "ctrl-j": "nav.down",
+    "ctrl-k": "nav.up",
+    "ctrl-l": "nav.right"
   },
   "terminal": {
     "cmd-f": "terminal.search",
@@ -136,10 +140,6 @@
     },
     "cmd-ctrl-[": "mod.open:copy-mode",
     "cmd-ctrl-y": "mod.open:clip",
-    "ctrl-h": "nav.left",
-    "ctrl-j": "nav.down",
-    "ctrl-k": "nav.up",
-    "ctrl-l": "nav.right",
     "cmd-k": {
       "command": "terminal.send_key",
       "args": {
