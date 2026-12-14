@@ -6,6 +6,8 @@ import {
 	approveMessage,
 	canClose,
 	cleanupRows,
+	clearableRows,
+	clearMessage,
 	duration,
 	displayedOrder,
 	mergeAgentRows,
@@ -405,4 +407,48 @@ test("pruneChanged removes addresses that are no longer listed and keeps present
 	assert.deepEqual(pruneChanged(changed, ["t1", "t9"]), { t1: { s: "idle", at: 1 } });
 	assert.deepEqual(pruneChanged(changed, []), {});
 	assert.deepEqual(pruneChanged(undefined, ["t1"]), {});
+});
+
+const pi = (address, extra = {}) => ({ address, name: `pueue-${address}`, labels: { "pi.session": "s" }, ...extra });
+
+test("clearableRows returns exited runs with any exit code and done live runs", () => {
+	const rows = clearableRows([
+		pi("t1", { state: "exited" }),
+		pi("t2", { state: "failed" }),
+		pi("t3", { state: "live", status: "done" }),
+	]);
+	assert.deepEqual(rows, [
+		{ address: "t1", name: "t1", reason: "exited" },
+		{ address: "t2", name: "t2", reason: "exited" },
+		{ address: "t3", name: "t3", reason: "done" },
+	]);
+});
+
+test("clearableRows skips working, blocked and idle runs", () => {
+	const live = (status) => pi(`t-${status}`, { state: "live", status });
+	assert.deepEqual(clearableRows([live("working"), live("blocked"), live("idle")]), []);
+});
+
+test("clearableRows skips pinned runs and terminals without pi.session", () => {
+	assert.deepEqual(
+		clearableRows([
+			pi("t1", { state: "exited", pinned: true }),
+			pi("t2", { state: "exited", labels: { "pi.session": "s", "herdr.pinned": "1" } }),
+			{ address: "t3", state: "exited", labels: {} },
+			{ address: "t4", state: "live", status: "done" },
+		]),
+		[],
+	);
+});
+
+test("clearableRows includes remote runs", () => {
+	assert.deepEqual(clearableRows([pi("pve2/t4", { state: "exited" })]), [
+		{ address: "pve2/t4", name: "pve2/t4", reason: "exited" },
+	]);
+});
+
+test("clearMessage covers success, empty and partial failure", () => {
+	assert.equal(clearMessage(3, []), "Cleared 3 Pi runs");
+	assert.equal(clearMessage(0, []), "Nothing to clear");
+	assert.equal(clearMessage(3, ["boom", "x"]), "Cleared 1 of 3; boom");
 });

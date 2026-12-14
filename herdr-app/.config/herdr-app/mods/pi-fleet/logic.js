@@ -26,6 +26,30 @@ export function piRows(terminals) {
   return rows.sort((a, b) => a.machine.localeCompare(b.machine) || a.address.localeCompare(b.address));
 }
 
+// Pi run terminals the clear key may kill: the program exited (any exit code), or it is live
+// and done. Working, blocked, idle, pinned and non-Pi terminals are never returned.
+export function clearableRows(terminals) {
+  const rows = [];
+  for (const t of terminals ?? []) {
+    const labels = t.labels ?? {};
+    if (!labels["pi.session"]) continue;
+    if (t.pinned === true || labels["herdr.pinned"]) continue;
+    let reason = null;
+    if (t.state && t.state !== "live") reason = "exited";
+    else if (t.state === "live" && t.status === "done") reason = "done";
+    if (!reason) continue;
+    rows.push({ address: String(t.address), name: String(t.name ?? "").replace(/^pueue-/, ""), reason });
+  }
+  return rows;
+}
+
+// The notice after a clear: `n` kills tried, `failed` the list of error strings.
+export function clearMessage(n, failed = []) {
+  if (n === 0) return "Nothing to clear";
+  if (failed.length === 0) return `Cleared ${n} Pi runs`;
+  return `Cleared ${n - failed.length} of ${n}; ${failed[0]}`;
+}
+
 // The model name from `--model provider/id[:thinking]`, with the provider and any thinking
 // level removed. "viewer" when argv has no --model (the view-only terminal).
 export function modelFrom(argv) {
