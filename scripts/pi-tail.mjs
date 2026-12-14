@@ -10,6 +10,7 @@
  * and prints notes from the pi-live driver as `NOTE …`.
  */
 import { execFile } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import { open, readdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname } from "node:path";
@@ -146,9 +147,27 @@ export async function watchRunner({ pid, pane, intervalMs, isAlive, paneStatus, 
  * Resolve once the runner is gone. A viewer without a herdr pane has nothing to report,
  * so it only has to end with the runner that started it.
  */
-export async function waitForRunnerExit({ pid, intervalMs, isAlive }) {
-	while (isAlive(pid)) await sleep(intervalMs);
+export async function waitForRunnerExit({ pid, intervalMs, isAlive, done = () => false }) {
+	while (isAlive(pid) && !done()) await sleep(intervalMs);
 }
+
+/**
+ * The viewer's exit code once the run ends: the code the runner wrote to its rc file,
+ * or 1 when the file is missing or malformed (the runner ended without reporting).
+ * hc reports this code to the run's parent agent.
+ */
+export function exitCodeFrom(text) {
+	const code = Number.parseInt(text ?? "", 10);
+	return Number.isInteger(code) && code >= 0 && code <= 255 ? code : 1;
+}
+
+const readRc = (path) => {
+	try {
+		return readFileSync(path, "utf8");
+	} catch {
+		return undefined;
+	}
+};
 
 const runnerAlive = (pid) => {
 	try {
@@ -188,7 +207,7 @@ async function findSessionFile(dir, id) {
 }
 
 async function main(argv) {
-	const options = { sessionId: undefined, cwd: undefined, thinking: false, input: undefined, watchPid: undefined, pane: undefined };
+	const options = { sessionId: undefined, cwd: undefined, thinking: false, input: undefined, watchPid: undefined, pane: undefined, rcFile: undefined };
 	for (let index = 0; index < argv.length; index++) {
 		const arg = argv[index];
 		if (arg === "--session-id") options.sessionId = argv[++index];
@@ -197,13 +216,14 @@ async function main(argv) {
 		else if (arg === "--input") options.input = argv[++index];
 		else if (arg === "--watch-pid") options.watchPid = Number(argv[++index]);
 		else if (arg === "--pane") options.pane = argv[++index];
+		else if (arg === "--rc-file") options.rcFile = argv[++index];
 		else {
 			process.stderr.write(`pi-tail: unknown argument '${arg}'\n`);
 			return 2;
 		}
 	}
 	if (!options.sessionId || !options.cwd) {
-		process.stderr.write("usage: pi-tail --session-id <id> --cwd <dir> [--thinking] [--input <fifo>] [--watch-pid <pid> --pane <id>]\n");
+		process.stderr.write("usage: pi-tail --session-id <id> --cwd <dir> [--thinking] [--input <fifo>] [--watch-pid <pid> [--pane <id> | --rc-file <path>]]\n");
 		return 2;
 	}
 
@@ -211,7 +231,13 @@ async function main(argv) {
 		watchRunner({ pid: options.watchPid, pane: options.pane, intervalMs: 2000, isAlive: runnerAlive, paneStatus: herdrPaneStatus, report: reportKilled }).catch(() => {});
 	} else if (options.watchPid > 0) {
 		// Exit with the runner, so a finished run's viewer does not outlive it.
-		waitForRunnerExit({ pid: options.watchPid, intervalMs: 2000, isAlive: runnerAlive }).then(() => process.exit(0));
+		// With --rc-file, end as soon as the runner writes it, with the run's own exit code.
+		const rcFile = options.rcFile;
+		const done = rcFile ? () => existsSync(rcFile) : undefined;
+		const intervalMs = rcFile ? 250 : 2000;
+		waitForRunnerExit({ pid: options.watchPid, intervalMs, isAlive: runnerAlive, done }).then(() =>
+			process.exit(rcFile ? exitCodeFrom(readRc(rcFile)) : 0),
+		);
 	}
 
 	if (options.input) {
