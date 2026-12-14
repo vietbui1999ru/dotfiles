@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { test } from "node:test";
-import { foldChunk, relayInput, render, splitComplete, waitForRunnerExit, watchRunner } from "./pi-tail.mjs";
+import { exitCodeFrom, foldChunk, relayInput, render, splitComplete, waitForRunnerExit, watchRunner } from "./pi-tail.mjs";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -119,4 +119,16 @@ test("a viewer without a pane resolves once its runner is gone", async () => {
 		},
 	});
 	assert.equal(polls, 4, "polls until the runner stops answering, then returns");
+});
+
+test("exitCodeFrom reads the runner's code, and 1 when it is missing or malformed", () => {
+	assert.equal(exitCodeFrom("0\n"), 0);
+	assert.equal(exitCodeFrom("6"), 6);
+	for (const text of [undefined, "", "x", "300", "-1"]) assert.equal(exitCodeFrom(text), 1, String(text));
+});
+
+test("waitForRunnerExit returns once done() is true, while the runner is still alive", async () => {
+	let checks = 0;
+	await waitForRunnerExit({ pid: 1, intervalMs: 1, isAlive: () => true, done: () => ++checks >= 3 });
+	assert.equal(checks, 3);
 });

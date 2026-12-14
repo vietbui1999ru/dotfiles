@@ -283,13 +283,23 @@ test("view mode: the Pi command runs in this process with the caller's environme
 	assert.equal(readFileSync(seen, "utf8"), "from-caller");
 });
 
-test("view mode: the Pi command's exit code is the process's, and hc kill runs afterwards", () => {
-	const box = sandbox({ getAnswers: [] });
-	const result = box.run(["--mode", "view", "--", "sh", "-c", "exit 6", "--session-id", "pueue-7-abcd"]);
+test("view mode: the Pi command's exit code is the process's, and hc kill runs when the viewer stays live", () => {
+	const live = JSON.stringify({ address: "t9", state: "live", status: null });
+	const box = sandbox({ getAnswers: [live] });
+	const result = box.run(["--mode", "view", "--", "sh", "-c", "exit 6", "--session-id", "pueue-7-abcd"], { PI_VIEW_APP_CLOSE_WAIT: "0" });
 	assert.equal(result.status, 6, result.stderr);
 	const kill = box.calls().find((call) => call[0] === "hc" && call[1] === "kill");
 	assert.ok(kill, "hc kill was called");
 	assert.equal(kill[2], "t9");
+});
+
+test("view mode: the viewer gets an rc file, and a viewer that ends on its own is not killed", () => {
+	const box = sandbox({ getAnswers: [] });
+	const result = box.run(["--mode", "view", "--", "sh", "-c", "exit 0", "--session-id", "pueue-7-abcd"]);
+	assert.equal(result.status, 0, result.stderr);
+	const run = hcRunCall(box.calls());
+	assert.ok(run[run.indexOf("--rc-file") + 1].endsWith("pueue-7-abcd.rc"), run.join(" "));
+	assert.ok(!box.calls().some((call) => call[0] === "hc" && call[1] === "kill"), "no hc kill");
 });
 
 test("live mode: the viewer argv includes --input", () => {
