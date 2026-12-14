@@ -17,6 +17,9 @@ export const KEY_TABLE = [
 	{ keys: "0 $ ^", desc: "Line start, last non-blank, first non-blank" },
 	{ keys: "ctrl-u ctrl-d", desc: "Move half a page up or down" },
 	{ keys: "ctrl-b ctrl-f", desc: "Move a full page up or down" },
+	{ keys: "ctrl-e ctrl-y", desc: "Scroll the view down one line, up one line" },
+	{ keys: "zz zt zb", desc: "Put the cursor row at the middle, top or bottom of the view" },
+	{ keys: "H M L", desc: "Move the cursor to the top, middle or bottom row of the view" },
 	{ keys: "g G", desc: "First row, last row" },
 	{ keys: "v", desc: "Start or stop a character selection" },
 	{ keys: "V", desc: "Start or stop a whole-line selection" },
@@ -160,10 +163,12 @@ export function rowText(cells) {
 	return text;
 }
 
-// The selection commands for the cursor's current place and mode.
+// The selection commands for the cursor's current place and mode. NORMAL carries `to` as well
+// as `at`: the one-cell selection is then exact, and Herdr moves the view so the cursor stays
+// on screen ("With to, the endpoints are exact and the view follows to").
 function showActions(state) {
 	if (state.mode === "normal" || !state.anchor) {
-		return [{ command: "terminal.select", args: { at: cell(state.cursor) } }];
+		return [{ command: "terminal.select", args: { at: cell(state.cursor), to: cell(state.cursor) } }];
 	}
 	const args = { at: cell(state.anchor), to: cell(state.cursor) };
 	if (state.mode === "vline") args.mode = "line";
@@ -173,6 +178,10 @@ function showActions(state) {
 // The keys that move the cursor, as { rowDelta, pageDelta, to } or a word or line motion.
 const MOVE_KEYS = new Set(["h", "j", "k", "l", "left", "down", "up", "right", "w", "b", "e", "0", "$", "^"]);
 const PAGE_KEYS = new Set(["ctrl-u", "ctrl-d", "ctrl-b", "ctrl-f"]);
+
+// The vim view keys: one line of scroll, the cursor row at a place in the view, or the cursor
+// moved to a row of the view.
+const VIEW_KEYS = new Set(["ctrl-e", "ctrl-y", "zz", "zt", "zb", "H", "M", "L"]);
 
 // One key's effect on the state. `rows` is the window of rows around the cursor.
 export function step(state, key, rows) {
@@ -207,6 +216,7 @@ export function step(state, key, rows) {
 		}
 		return { state: next, actions: showActions(next) };
 	}
+	if (VIEW_KEYS.has(key)) return viewKey(state, next, key, view);
 
 	const moving = MOVE_KEYS.has(key) || PAGE_KEYS.has(key) || key === "g" || key === "G";
 	if (!moving) return { state: next, actions: [] };
@@ -225,7 +235,7 @@ export function step(state, key, rows) {
 
 	next.cursor.row = clampRow(next, next.cursor.row);
 	next.cursor.col = clampColumn(view, next.cursor.row, next.cursor.col);
-	return { state: next, actions: showActions(next) };
+	return { state: next, actions: [...scrollActions(followScroll(next.cursor.row, state.scroll)), ...showActions(next)] };
 }
 
 // Moves the cursor by `delta` rows and keeps the column inside the new row. Both ends clamp to
@@ -247,10 +257,82 @@ function jumpRows(state, key) {
 	return 0;
 }
 
+// The visible rows: the pane's scroll (rows count from the oldest history), or the page from
+// row 0 when there is no scroll report (the alternate screen).
+function visibleRows(state) {
+	const total = Math.max(1, Math.floor(state.scroll?.total ?? state.total ?? 1));
+	const len = Math.max(1, Math.min(Math.floor(state.scroll?.len ?? state.page ?? 24), total));
+	const offset = Math.max(0, Math.min(Math.floor(state.scroll?.offset ?? 0), total - len));
+	return { offset, len, total };
+}
+
+// Where the view goes to put its top row at `offset`: the clamped offset and the lines to scroll.
+function scrollTarget(visible, offset) {
+	const top = Math.max(0, Math.min(Math.floor(offset), visible.total - visible.len));
+	return { offset: top, lines: top - visible.offset };
+}
+
+// The lines to scroll so `cursorRow` is inside the visible rows offset .. offset + len - 1:
+// negative scrolls up the history, positive down. A null scroll (the alternate screen) has no
+// view to keep, so nothing moves.
+export function followScroll(cursorRow, scroll) {
+	if (!scroll) return 0;
+	const offset = Number.isFinite(scroll.offset) ? scroll.offset : 0;
+	const len = Number.isFinite(scroll.len) ? scroll.len : 0;
+	if (len <= 0) return 0;
+	const bottom = offset + len - 1;
+	if (cursorRow < offset) return cursorRow - offset;
+	if (cursorRow > bottom) return cursorRow - bottom;
+	return 0;
+}
+
+// One scroll command, or nothing when the view stays where it is.
+function scrollActions(lines) {
+	return lines ? [{ command: "terminal.scroll", args: { lines } }] : [];
+}
+
+// The row within the view that a key names: the top for H and zt, the bottom for L and zb, the
+// middle for M and zz.
+function placeRow(key, visible) {
+	if (key === "H" || key === "zt") return 0;
+	if (key === "L" || key === "zb") return visible.len - 1;
+	return Math.floor((visible.len - 1) / 2);
+}
+
+// ctrl-e and ctrl-y: scroll one line, and carry the cursor with the view when it would leave it.
+function scrollLines(next, visible, down) {
+	const target = scrollTarget(visible, visible.offset + (down ? 1 : -1));
+	const bottom = Math.min(visible.total - 1, target.offset + visible.len - 1);
+	if (next.cursor.row < target.offset || next.cursor.row > bottom) {
+		next.cursor.row = Math.max(target.offset, Math.min(bottom, next.cursor.row));
+	}
+	return target;
+}
+
+// The view keys: ctrl-e and ctrl-y scroll one line and keep the cursor on screen, zz/zt/zb put
+// the cursor's row at the middle, top or bottom of the view, and H/M/L move the cursor to the
+// top, middle or bottom row of the view.
+function viewKey(state, next, key, rows) {
+	const visible = visibleRows(state);
+	let target = null;
+	if (key === "ctrl-e" || key === "ctrl-y") target = scrollLines(next, visible, key === "ctrl-e");
+	else if (key === "zz" || key === "zt" || key === "zb") target = scrollTarget(visible, next.cursor.row - placeRow(key, visible));
+	else next.cursor.row = Math.min(visible.total - 1, visible.offset + placeRow(key, visible));
+	next.cursor.row = clampRow(next, next.cursor.row);
+	next.cursor.col = clampColumn(rows, next.cursor.row, next.cursor.col);
+	if (state.scroll && target) next.scroll = { ...state.scroll, offset: target.offset };
+	return { state: next, actions: [...scrollActions(target ? target.lines : 0), ...showActions(next)] };
+}
+
 // The row a jump lands on, clamped to the view. main.js reads that row's text before step runs:
 // a jump past the read window would otherwise clamp the cursor's column against a row it does
-// not hold, and the column would reset to 0.
+// not hold, and the column would reset to 0. H/M/L land on a row of the view, not near the
+// cursor, so the read window is the view's row.
 export function targetRow(state, key) {
+	if (key === "H" || key === "M" || key === "L") {
+		const visible = visibleRows(state);
+		return clampRow(state, Math.min(visible.total - 1, visible.offset + placeRow(key, visible)));
+	}
 	return clampRow(state, state.cursor.row + jumpRows(state, key));
 }
 
