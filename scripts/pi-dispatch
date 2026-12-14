@@ -19,6 +19,11 @@
 # Herdr app window: PI_VIEW_APP=1 is set on the `pueue add` call, because a Claude
 # background job has no HC_TERMINAL_ID of its own.
 #
+# --parent <address> names the agent terminal that hc notifies when the run finishes,
+# blocks or fails. The default is HC_TERMINAL_ID, so a dispatch from a Herdr agent pane
+# reports back to that agent. PI_PARENT is always set on the `pueue add` call (empty when
+# there is no parent), so a stray PI_PARENT in the environment is never inherited.
+#
 # Tiers read PI_DELEGATE_{HIGH,MEDIUM,LOW}_MODEL from routing.env by matching the line;
 # the file is never sourced. Machine routing (--on) waits for the machine mesh (slice D).
 set -u
@@ -27,7 +32,7 @@ set -u
 zmodload -F zsh/stat b:zstat
 
 usage() {
-  print -u2 -- 'usage: pi-dispatch add (--tier high|medium|low | --model <provider/id[:thinking]>) --task-file <path> [--cwd <dir>] [--mode tui|view] [--place window|tab|split] [--on <machine>] | status | log <id> | wait <id>...'
+  print -u2 -- 'usage: pi-dispatch add (--tier high|medium|low | --model <provider/id[:thinking]>) --task-file <path> [--cwd <dir>] [--mode tui|view] [--place window|tab|split] [--on <machine>] [--parent <hc address>] | status | log <id> | wait <id>...'
 }
 
 refuse() { print -u2 -- "pi-dispatch: $*"; exit 2 }
@@ -42,10 +47,10 @@ case ${1:-} in
   *) usage; exit 2 ;;
 esac
 
-tier="" model="" task_file="" cwd="" place="window" on="" mode="tui"
+tier="" model="" task_file="" cwd="" place="window" on="" mode="tui" parent=${HC_TERMINAL_ID:-}
 while (( $# > 0 )); do
   case $1 in
-    --tier|--model|--task-file|--cwd|--place|--on|--mode)
+    --tier|--model|--task-file|--cwd|--place|--on|--mode|--parent)
       (( $# >= 2 )) || { print -u2 -- "pi-dispatch: $1 needs a value"; usage; exit 2 }
       case $1 in
         --tier) tier=$2 ;;
@@ -55,6 +60,7 @@ while (( $# > 0 )); do
         --place) place=$2 ;;
         --mode) mode=$2 ;;
         --on) on=$2 ;;
+        --parent) parent=$2 ;;
       esac
       shift 2 ;;
     -h|--help) usage; exit 0 ;;
@@ -65,6 +71,18 @@ done
 if [[ -n $on ]]; then
   print -u2 -- 'pi-dispatch: --on arrives with the machine mesh (slice D)'
   exit 2
+fi
+
+# A parent must look like an hc address (t5c, pve2/t4v). An explicit --parent that does not
+# is refused; a malformed HC_TERMINAL_ID default is dropped, so the run has no parent.
+parent_re='^([a-z0-9-]+/)?t[0-9a-z]+$'
+if [[ -n $parent && ! $parent =~ $parent_re ]]; then
+  if [[ $parent == ${HC_TERMINAL_ID:-} ]]; then
+    parent=""
+  else
+    print -u2 -- "pi-dispatch: --parent '$parent' is not an hc address (t5c or machine/t5c)"
+    exit 2
+  fi
 fi
 
 if [[ -n $tier && -n $model ]]; then
@@ -200,7 +218,7 @@ os.write(out, os.read(fd, 262144))
 # The task text is read inside the pueue task, so it is never stored in pueue's command.
 pueue_command="${(q)script_dir}/pi-view${view_flag} pi --model ${(q)model} --session-id ${(q)session_id} -p \"\$(cat ${(q)snapshot})\" < /dev/null"
 
-task_id=$(PI_VIEW_APP=1 PI_VIEW_PLACE=$place pueue add -i --print-task-id --label "$slug" -w "$cwd" -- "$pueue_command") || {
+task_id=$(PI_VIEW_APP=1 PI_VIEW_PLACE=$place PI_PARENT=$parent pueue add -i --print-task-id --label "$slug" -w "$cwd" -- "$pueue_command") || {
   print -u2 -- 'pi-dispatch: pueue add failed'
   exit 1
 }

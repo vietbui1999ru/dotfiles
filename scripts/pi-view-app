@@ -7,9 +7,9 @@
 # but inside an hc terminal (or with PI_VIEW_APP=1). It is `exec`ed, so `$$` is still
 # the pueue task's process, as in pi-view.
 #
-# The terminal is started detached (--no-parent --outlive-parent) so it survives this
-# script, and a window block shows it. The window closes itself when the terminal
-# ends, so nothing here closes it. Like pi-view, a display failure never fails the
+# The terminal is started with --outlive-parent so it survives this script, and a window
+# block shows it. Its parent is PI_PARENT when that is set, else none (--no-parent).
+# The window closes itself when the terminal ends, so nothing here closes it. Like pi-view, a display failure never fails the
 # task: when hc cannot start the terminal, the command runs plainly.
 #
 # Settled means Pi's status has turn >= 1 and state idle or done. A fresh Pi reports
@@ -110,9 +110,27 @@ fi
 # the placement is a tab or split, which is applied after start.
 labels=(--label "pi.session=$session_id")
 [[ $placement == window ]] && labels+=(--label pi.window=1)
-started=$("$hc_bin" run --json --bg --no-parent --outlive-parent --no-notify \
-  --name "$name" --cwd "$PWD" "${labels[@]}" -- "${program[@]}" 2>/dev/null) || started=""
-address=$(jq -r '.address // empty' <<< "$started" 2>/dev/null)
+hc_start() {
+  "$hc_bin" run --json --bg "$@" --outlive-parent \
+    --name "$name" --cwd "$PWD" "${labels[@]}" -- "${program[@]}" 2>/dev/null
+}
+
+# PI_PARENT names the agent terminal that dispatched this run (pi-dispatch sets it). With a
+# parent, hc types notes about this run into that agent when it finishes, blocks, errors or
+# exits. --outlive-parent stays, so the run survives its parent. If hc refuses the parent
+# (for example because the parent has ended), the terminal starts detached, as before.
+parent=${PI_PARENT:-}
+[[ $parent =~ '^([a-z0-9-]+/)?t[0-9a-z]+$' ]] || parent=""
+address=""
+if [[ -n $parent ]]; then
+  started=$(hc_start --parent "$parent") || started=""
+  address=$(jq -r '.address // empty' <<< "$started" 2>/dev/null)
+  [[ -n $address ]] || print -u2 -- "pi-view-app: hc refused parent $parent; the run has no parent"
+fi
+if [[ -z $address ]]; then
+  started=$(hc_start --no-parent --no-notify) || started=""
+  address=$(jq -r '.address // empty' <<< "$started" 2>/dev/null)
+fi
 
 if [[ -z $address ]]; then
   # The display failed: run the command plainly, so the task still runs.
