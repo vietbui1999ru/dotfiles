@@ -10,10 +10,13 @@ import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { props, run, layout, closeOverlay, shared, setShared, theme, notify } from "herdr";
 import {
-  GROUPS, BAND_ID, BAND_PX, BAND_HINTS_PX, rowsFor, resolveKey, resizeTarget, nextSize, panelAction,
+  GROUPS, BAND_ID, BAND_PX, BAND_HINTS_PX, rowsFor, columnsFor, resolveKey, resizeTarget, nextSize, panelAction,
   panelState, sizeOf, isHerdrPi, keyLabel, mapBandState, resizeBandState, hasBand,
   dividerTarget, shiftWeights, weightOf, SIDEBAR_BLOCKS, leaderRows,
 } from "./logic.js";
+
+// Rows a column may hold: a group's heading plus its keys. The overlay is sized for four columns.
+const MAX_ROWS = 16;
 
 export default class Leader extends View {
   init(_p, cx) {
@@ -127,7 +130,9 @@ export default class Leader extends View {
       .text_color(t.foreground).text_size(13).track_focus(this.handle)
       .on_key_down((e, cx) => { cx.stop_propagation(); this.onKey(e, cx); })
       .child(div().text_size(11).text_color(t.dim).child(resizing ? "Resize · h/l sidebar · H/L panel · j/k J/K sidebar blocks · Esc done" : "Leader · press a key · Esc cancels"))
-      .when(!resizing, (el) => el.child(v_flex().gap(10).children(GROUPS.map((group) => groupBlock(group, t)))))
+      .when(!resizing, (el) => el.child(h_flex().gap(18).items_start().children(
+        columnsFor(GROUPS, MAX_ROWS).map((column) => v_flex().gap(10).children(column.map((group) => groupBlock(group, t)))),
+      )))
       .when(resizing, (el) => el.child(div().text_color(t.muted).child("Sidebar h smaller · l larger.  Panel H larger · L smaller.  Dividers j/J down · k/K up.")));
   }
 }

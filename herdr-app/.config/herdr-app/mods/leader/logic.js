@@ -87,6 +87,28 @@ export function rowsFor(group) {
   return Object.values(LEADER_MAP).filter((e) => e.group === group);
 }
 
+// The groups packed into drawing columns, in GROUPS order, each column a list of group names.
+// A group starts a new column when adding it (its rows plus one heading row) would pass maxRows.
+// A group longer than maxRows gets a column of its own; a group is never split.
+export function columnsFor(groups = GROUPS, maxRows = 16) {
+  const limit = Number.isFinite(maxRows) && maxRows > 0 ? maxRows : 1;
+  const columns = [];
+  let column = [];
+  let rows = 0;
+  for (const group of groups ?? []) {
+    const height = rowsFor(group).length + 1;
+    if (column.length && rows + height > limit) {
+      columns.push(column);
+      column = [];
+      rows = 0;
+    }
+    column.push(group);
+    rows += height;
+  }
+  if (column.length) columns.push(column);
+  return columns;
+}
+
 // Every entry as a key table row, for the keymaps mod. Published through shared state, because
 // the mod loader refuses an import from outside a mod's own folder.
 export function leaderRows() {
