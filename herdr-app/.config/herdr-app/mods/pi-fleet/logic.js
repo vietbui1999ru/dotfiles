@@ -79,11 +79,16 @@ export function nextAddress(rows, current) {
 }
 
 // Which window rows to open now. A row already opened or dismissed stays closed. Addresses
-// that have gone from the terminal list are dropped from both lists.
-export function planSync({ rows, opened, dismissed }) {
+// that have gone from the terminal list are dropped from both lists. Only a local row opens a
+// window unless `remoteWindows` is true: a run started on another machine labels its terminal
+// for that machine's own pi-view-app, and opening a window here for it is noise.
+export function planSync({ rows, opened, dismissed, remoteWindows = false }) {
   const live = new Set(rows.map((r) => r.address));
   const done = new Set([...(opened ?? []), ...(dismissed ?? [])]);
-  const open = rows.filter((r) => r.isWindow && !done.has(r.address)).map((r) => r.address);
+  const open = rows
+    .filter((r) => r.isWindow && !done.has(r.address))
+    .filter((r) => r.machine === "local" || remoteWindows)
+    .map((r) => r.address);
   return {
     open,
     opened: [...new Set(opened ?? [])].filter((a) => live.has(a)),

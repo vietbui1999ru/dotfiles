@@ -1,10 +1,15 @@
-// The leader key (cmd-k): a small overlay that lists the keys and runs one command per press.
-// Opened and closed by `mod.open:leader`, so cmd-k twice cancels. Pure logic (the key map,
-// resolveKey, the step math, the panel decision) lives in ./logic.js and is tested in Node.
+// The leader key (cmd-;): a small overlay that lists the keys and runs one command per press.
+// Opened and closed by `mod.open:leader`, so cmd-; twice cancels. Pure logic (the key map,
+// resolveKey, the step math, the space keys, the panel decision) lives in ./logic.js and is
+// tested in Node.
 //
 // Resize mode (r) keeps the overlay open: h/l move the sidebar, H/L the panel, j/k the divider
 // between the agents and focus blocks, J/K the one between spaces and agents, until Escape or
 // any other key. Each step starts from the node's live size or weight in layout().
+//
+// Space mode (Space, ] or [) keeps the overlay open too, with one line of hints: ] j l next,
+// [ k h prev, n p tab, 1-9 go. Escape, Enter or any other key ends it, consumed. The active
+// sticky mode is published as `leader.mode` so the keymaps helper can step out of the way.
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
@@ -12,7 +17,7 @@ import { props, run, layout, closeOverlay, shared, setShared, theme, notify } fr
 import {
   GROUPS, BAND_ID, BAND_PX, BAND_HINTS_PX, rowsFor, columnsFor, resolveKey, resizeTarget, nextSize, panelAction,
   panelState, sizeOf, isHerdrPi, keyLabel, mapBandState, resizeBandState, hasBand,
-  dividerTarget, shiftWeights, weightOf, SIDEBAR_BLOCKS, leaderRows,
+  dividerTarget, shiftWeights, weightOf, sidebarBlocks, leaderRows, spaceAction, spaceBandState, SPACE_HINT,
 } from "./logic.js";
 
 // Rows a column may hold: a group's heading plus its keys. The overlay is sized for four columns.
@@ -24,6 +29,8 @@ export default class Leader extends View {
     this.mode = "map";
     this.surface = props()?.surface === "band" ? "band" : "popup";
     this.handle.focus();
+    // No sticky mode is active while the map shows.
+    setShared("leader.mode", null);
     // The keymaps mod lists these keys; shared state is how one mod hands a table to another.
     setShared("keys.leader", leaderRows());
     if (this.surface === "band") {
@@ -36,6 +43,7 @@ export default class Leader extends View {
   // The band surface closes into the band: clear the shared state and shrink the band back.
   // Runs on every close, including a crash-free Esc. Popup surface has nothing to clear.
   async close() {
+    setShared("leader.mode", null);
     if (this.surface !== "band") return;
     setShared("leader.band", null);
     setShared("leader.overlay", null);
@@ -67,10 +75,32 @@ export default class Leader extends View {
   // shows the live sizes instead of the map.
   enterResize(cx) {
     this.mode = "resize";
+    setShared("leader.mode", "resize");
     if (this.surface === "band") {
       this.publishResize();
       run("layout.resize", { id: BAND_ID, px: BAND_PX });
     }
+    cx.notify();
+  }
+
+  // Entering space mode. The overlay stays open; on the band surface the band shrinks back to a
+  // single line and shows the space keys in place of the map.
+  enterSpace(cx) {
+    this.mode = "space";
+    setShared("leader.mode", "space");
+    if (this.surface === "band") {
+      setShared("leader.band", spaceBandState());
+      run("layout.resize", { id: BAND_ID, px: BAND_PX });
+    }
+    cx.notify();
+  }
+
+  // Space mode: one command per press. A key the mode does not own ends it, and the key is
+  // consumed by the overlay, so it never reaches the terminal.
+  space(event, cx) {
+    const action = spaceAction(event.key);
+    if (!action) { closeOverlay(props().overlay); return; }
+    run(action.command, action.args ?? {});
     cx.notify();
   }
 
@@ -88,14 +118,15 @@ export default class Leader extends View {
     const divider = target ? null : dividerTarget(key);
     if (!target && !divider) { closeOverlay(props().overlay); return; }
     if (!isHerdrPi(shared("layout"))) {
-      notify({ title: "Resize works in herdr-pi", level: "info", timeout: 4000 });
+      notify({ title: "Resize works in herdr and herdr-pi", level: "info", timeout: 4000 });
       closeOverlay(props().overlay);
       return;
     }
     const tree = this.layoutTree();
     if (divider) {
+      const blocks = sidebarBlocks(shared("layout"));
       const { above, below, delta } = divider;
-      const [a, b] = shiftWeights(weightOf(tree, above) ?? SIDEBAR_BLOCKS[above], weightOf(tree, below) ?? SIDEBAR_BLOCKS[below], delta);
+      const [a, b] = shiftWeights(weightOf(tree, above) ?? blocks[above], weightOf(tree, below) ?? blocks[below], delta);
       run("layout.resize", { id: above, weight: a });
       run("layout.resize", { id: below, weight: b });
     } else {
@@ -109,10 +140,17 @@ export default class Leader extends View {
 
   onKey(event, cx) {
     if (event.key === "escape") { closeOverlay(props().overlay); return; }
+    if (this.mode === "space") { this.space(event, cx); return; }
     if (this.mode === "resize") { this.resize(event, cx); return; }
     const entry = resolveKey(event);
     if (!entry) { closeOverlay(props().overlay); return; }
     if (entry.mode === "resize") { this.enterResize(cx); return; }
+    // ] and [ run their space step once, then hold space mode open.
+    if (entry.mode === "space") {
+      if (entry.command) run(entry.command, entry.args ?? {});
+      this.enterSpace(cx);
+      return;
+    }
     if (entry.mode === "panel") { this.panel(entry, cx); return; }
     this.dispatch(entry, cx);
   }
@@ -126,14 +164,18 @@ export default class Leader extends View {
         .on_key_down((e, cx) => { cx.stop_propagation(); this.onKey(e, cx); });
     }
     const resizing = this.mode === "resize";
+    const spacing = this.mode === "space";
+    const header = resizing ? "Resize · h/l sidebar · H/L panel · j/k J/K sidebar blocks · Esc done" : "Leader · press a key · Esc cancels";
+    const line = spacing ? SPACE_HINT : header;
     return v_flex().id("leader").size_full().p(14).gap(8).bg(t.popover).border_1().border_color(t.border).rounded(10)
       .text_color(t.foreground).text_size(13).track_focus(this.handle)
       .on_key_down((e, cx) => { cx.stop_propagation(); this.onKey(e, cx); })
-      .child(div().text_size(11).text_color(t.dim).child(resizing ? "Resize · h/l sidebar · H/L panel · j/k J/K sidebar blocks · Esc done" : "Leader · press a key · Esc cancels"))
-      .when(!resizing, (el) => el.child(h_flex().gap(18).items_start().children(
+      .child(div().text_size(11).text_color(t.dim).child(line))
+      .when(!resizing && !spacing, (el) => el.child(h_flex().gap(18).items_start().children(
         columnsFor(GROUPS, MAX_ROWS).map((column) => v_flex().gap(10).children(column.map((group) => groupBlock(group, t)))),
       )))
-      .when(resizing, (el) => el.child(div().text_color(t.muted).child("Sidebar h smaller · l larger.  Panel H larger · L smaller.  Dividers j/J down · k/K up.")));
+      .when(resizing, (el) => el.child(div().text_color(t.muted).child("Sidebar h smaller · l larger.  Panel H larger · L smaller.  Dividers j/J down · k/K up.")))
+      .when(spacing, (el) => el.child(div().text_color(t.muted).child("] j l next · [ k h prev · n p tab · 1–9 go · Esc done")));
   }
 }
 

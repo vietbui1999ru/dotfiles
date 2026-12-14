@@ -122,11 +122,12 @@ export function terminalSegments(terminal, text, now) {
   };
 }
 
-// The leader's band state (mods/leader/logic.js: mapBandState, resizeBandState), or null. The
-// band draws it only when it has this shape; anything else leaves the band's own content.
+// The leader's band state (mods/leader/logic.js: mapBandState, resizeBandState, spaceBandState),
+// or null. The band draws it only when it has this shape; anything else leaves the band's own
+// content.
 export function leaderBand(value) {
   if (!value || typeof value !== "object" || value.v !== 1) return null;
-  if (value.mode !== "map" && value.mode !== "resize") return null;
+  if (value.mode !== "map" && value.mode !== "resize" && value.mode !== "space") return null;
   if (!Array.isArray(value.lines)) return null;
   for (const line of value.lines) {
     if (!Array.isArray(line)) return null;

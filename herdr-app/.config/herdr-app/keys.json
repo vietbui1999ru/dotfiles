@@ -64,6 +64,10 @@
     "cmd-alt-shift-j": "pane.swap:down",
     "cmd-alt-shift-k": "pane.swap:up",
     "cmd-alt-shift-l": "pane.swap:right",
+    "cmd-ctrl-s": "pane.split:right",
+    "cmd-ctrl-d": "pane.split:down",
+    "cmd-ctrl-u": "tab.prev",
+    "cmd-ctrl-i": "tab.next",
     "cmd-ctrl-j": "space.next",
     "cmd-ctrl-k": "space.prev",
     "cmd-ctrl-%": "pane.split:right",
@@ -78,12 +82,19 @@
     "cmd-ctrl-l": {
       "command": "layout.switch",
       "args": {
-        "name": "herdr-pi"
+        "name": "herdr"
       }
     },
     "cmd-ctrl-r": "workspaces.restart",
     "cmd-ctrl-/": "mod.open:keymaps",
     "cmd-;": "mod.open:leader"
+  },
+  "layout:herdr": {
+    "cmd-;": "ai-spend.leader",
+    "ctrl-h": "nav.left",
+    "ctrl-j": "nav.down",
+    "ctrl-k": "nav.up",
+    "ctrl-l": "nav.right"
   },
   "layout:herdr-pi": {
     "cmd-;": "ai-spend.leader",
@@ -139,6 +150,7 @@
         "to": "bottom"
       }
     },
+    "cmd-ctrl-c": "mod.open:copy-mode",
     "cmd-ctrl-[": "mod.open:copy-mode",
     "cmd-ctrl-y": "mod.open:clip",
     "cmd-k": {

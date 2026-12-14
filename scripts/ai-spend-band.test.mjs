@@ -14,6 +14,11 @@ test("leaderBand accepts a map state and a resize state", () => {
 	assert.equal(leaderBand(resize), resize);
 });
 
+test("leaderBand accepts the leader's space state", () => {
+	const space = { v: 1, mode: "space", lines: [[{ group: "Space", items: [{ text: "] j l", label: "next" }] }]], note: "esc done" };
+	assert.equal(leaderBand(space), space);
+});
+
 test("leaderBand rejects null, a wrong version, a missing lines array and an item without text", () => {
 	assert.equal(leaderBand(null), null);
 	assert.equal(leaderBand(undefined), null);
@@ -24,6 +29,11 @@ test("leaderBand rejects null, a wrong version, a missing lines array and an ite
 
 test("bandPx reads the band's px from the real herdr-pi layout", () => {
 	const layout = JSON.parse(readFileSync(new URL("../herdr-app/.config/herdr-app/layouts/herdr-pi.json", import.meta.url), "utf8"));
+	assert.equal(bandPx(layout), 24);
+});
+
+test("bandPx reads the band's px from the real herdr layout", () => {
+	const layout = JSON.parse(readFileSync(new URL("../herdr-app/.config/herdr-app/layouts/herdr.json", import.meta.url), "utf8"));
 	assert.equal(bandPx(layout), 24);
 });
 

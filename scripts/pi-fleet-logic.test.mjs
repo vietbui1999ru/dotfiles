@@ -151,6 +151,29 @@ test("planSync opens a new window row", () => {
 	assert.deepEqual(planSync({ rows, opened: [], dismissed: [] }).open, ["t1"]);
 });
 
+test("planSync leaves a remote window row closed by default", () => {
+	const rows = piRows([term("pve2/t1", { "pi.session": "a", "pi.window": "1" })]);
+	assert.equal(rows[0].machine, "pve2");
+	assert.deepEqual(planSync({ rows, opened: [], dismissed: [] }).open, []);
+	assert.deepEqual(planSync({ rows, opened: [], dismissed: [], remoteWindows: false }).open, []);
+});
+
+test("planSync opens a remote window row when remoteWindows is on", () => {
+	const rows = piRows([term("pve2/t1", { "pi.session": "a", "pi.window": "1" })]);
+	assert.deepEqual(planSync({ rows, opened: [], dismissed: [], remoteWindows: true }).open, ["pve2/t1"]);
+});
+
+test("planSync still keeps remote rows in the list and local windows open", () => {
+	const rows = piRows([
+		term("t1", { "pi.session": "a", "pi.window": "1" }),
+		term("pve2/t2", { "pi.session": "b", "pi.window": "1" }),
+		term("pve2/t3", { "pi.session": "c" }),
+	]);
+	assert.deepEqual(planSync({ rows, opened: [], dismissed: [] }).open, ["t1"]);
+	assert.deepEqual(rows.map((r) => r.address), ["t1", "pve2/t2", "pve2/t3"]);
+	assert.equal(nextAddress(rows, "pve2/t2"), "pve2/t3", "the next key reaches a remote row");
+});
+
 test("planSync does not reopen an already opened window", () => {
 	const rows = piRows([term("t1", { "pi.session": "a", "pi.window": "1" })]);
 	assert.deepEqual(planSync({ rows, opened: ["t1"], dismissed: [] }).open, []);

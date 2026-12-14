@@ -220,6 +220,12 @@ export function keyAction(key, keymap) {
 	return null;
 }
 
+// Whether the dialog steps out of the way: a leader prefix has started (its overlay is open), or
+// a sticky leader mode is active (resize, space). Either one owns the next key presses.
+export function shouldYield({ overlay, mode } = {}) {
+	return Boolean(overlay) || Boolean(mode);
+}
+
 // The preview line: what the row runs, and where it is written.
 export function preview(row) {
 	if (!row) return "";

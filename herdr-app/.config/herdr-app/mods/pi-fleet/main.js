@@ -1,8 +1,8 @@
 // The Agents section of the sidebar: one list of every terminal agent (Claude, Codex, Pi,
 // others) with Herdr's status, grouping and click-to-focus. A Pi run keeps its own second
 // line (model, elapsed time) and its window, and its review actions sit in Needs review.
-// Opened by herdr-pi.json as the one sidebar list. A copy opened with props { role: "new" }
-// is the dialog instead (new-dialog.js): it runs no sync or command loop.
+// Opened by herdr.json as the agents list and by herdr-pi.json as its one list. A copy opened
+// with props { role: "new" } is the dialog instead (new-dialog.js): it runs no sync or command loop.
 // Key commands (keys.json): pi-fleet.new opens the dialog, pi-fleet.next focuses the next run,
 // pi-fleet.monitor opens the Pi monitor beside the focused pane.
 
@@ -22,6 +22,7 @@ import {
 	setAgentOrder,
 	props,
 	home,
+	appHome,
 	nextCommand,
 	exec,
 	hc,
@@ -54,7 +55,16 @@ const sortOf = () => SORTS.find((s) => s.id === shared("agents.sort")) ?? SORTS[
 // (the parent's done is the news, as in the built-in list).
 const kidStatus = (k, listed) => {
 	const s = listed.get(k.address) ?? k.status;
-	return s === "error" ? "blocked" : s === "done" ? "idle" : s;
+	if (s === "error") return "blocked";
+	if (s === "done") return "idle";
+	return s;
+};
+
+// The Remove button's label: busy while removing, "Remove?" while armed, else "Remove".
+const removeLabel = (busy, armed) => {
+	if (busy) return "Removing…";
+	if (armed) return "Remove?";
+	return "Remove";
 };
 
 // The agent's icon from the app's program table: a one-color glyph or a picture.
@@ -71,6 +81,18 @@ function readChanged() {
 		return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
 	} catch {
 		return {};
+	}
+}
+
+// The mod's config: { "remoteWindows": false }. Read rather than imported, because the loader
+// compiles JSON as JavaScript. A missing or malformed file keeps the default: no remote windows.
+async function readRemoteWindows() {
+	try {
+		const raw = await readTextFile(`${appHome()}/mods/pi-fleet/config.json`);
+		if (!raw) return false;
+		return JSON.parse(raw)?.remoteWindows === true;
+	} catch {
+		return false;
 	}
 }
 
@@ -114,6 +136,7 @@ export default class PiFleet extends View {
 		if (props()?.sortMenu) return;
 		this.opened = [];
 		this.windowCount = 0;
+		this.remoteWindows = false;
 		this.rows = [];
 		this.agentList = [];
 		this.changed = readChanged();
@@ -129,6 +152,12 @@ export default class PiFleet extends View {
 		this.removeNote = undefined;
 		this.sync(cx);
 		cx.timer.every(2000, (cx) => this.sync(cx));
+		// The config decides whether a remote run opens a window here. The first sync runs before
+		// this read finishes, so it takes the safe default and the next tick uses the file.
+		cx.spawn(async (cx) => {
+			this.remoteWindows = await readRemoteWindows();
+			cx.notify();
+		});
 		cx.timer.every(30000, (cx) => cx.notify());
 		this.readReviews(cx);
 		cx.timer.every(60000, (cx) => this.readReviews(cx));
@@ -147,7 +176,7 @@ export default class PiFleet extends View {
 	sync(cx) {
 		this.rows = piRows(terminals());
 		const dismissed = shared("pi-fleet.dismissed") ?? [];
-		const plan = planSync({ rows: this.rows, opened: this.opened, dismissed });
+		const plan = planSync({ rows: this.rows, opened: this.opened, dismissed, remoteWindows: this.remoteWindows });
 		for (const address of plan.open) {
 			openOverlay(windowSpec(address, this.windowCount));
 			this.windowCount += 1;
@@ -478,7 +507,7 @@ export default class PiFleet extends View {
 						this.textButton(
 							t,
 							`pi-remove-${row.runId}`,
-							busy ? "Removing…" : this.armed?.key === `row:${row.runId}` ? "Remove?" : "Remove",
+							removeLabel(busy, this.armed?.key === `row:${row.runId}`),
 							!this.removing,
 							(_e, cx) => this.arm(cx, `row:${row.runId}`, () => cx.spawn((cx) => this.removeRow(cx, row))),
 						),
@@ -498,10 +527,10 @@ export default class PiFleet extends View {
 	// A status chip: the "!" mark where a header already says "Needs you" (compact), else the text.
 	status(t, a, compact = false) {
 		if (a.status === "working") return this.mark(t, "working");
-		if (a.status === "blocked" && compact) return div().size(14).flex_none().rounded(4).bg(t.blocked + "26").text_size(10.5).font_bold().text_color(t.blocked).flex().items_center().justify_center().child("!");
-		if (a.status === "blocked") return div().flex_none().px(6).h(18).rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).flex().items_center().child("Needs you");
+		if (a.status === "blocked" && compact) return div().size(14).flex_none().rounded(4).bg(`${t.blocked}26`).text_size(10.5).font_bold().text_color(t.blocked).flex().items_center().justify_center().child("!");
+		if (a.status === "blocked") return div().flex_none().px(6).h(18).rounded(5).bg(`${t.blocked}26`).text_size(10.5).font_semibold().text_color(t.blocked).flex().items_center().child("Needs you");
 		if (a.status === "idle") return this.mark(t, "idle");
-		return div().size(7).mx(3).flex_none().rounded(4).bg(a.status === "done" ? t.done : t.dim + "00");
+		return div().size(7).mx(3).flex_none().rounded(4).bg(a.status === "done" ? t.done : `${t.dim}00`);
 	}
 
 	// The fold chevron on a row with sub-agents; folded, it carries the count coloured by the most
@@ -612,7 +641,7 @@ export default class PiFleet extends View {
 	// focuses the run's window (or its pane, when it is not a window).
 	piRow(t, row, now, agent, extra) {
 		const st = row.status ?? agent?.status ?? "idle";
-		const since = row.createdMs !== undefined ? duration(now - row.createdMs) : null;
+		const since = row.createdMs === undefined ? null : duration(now - row.createdMs);
 		const detail = since ? `${row.model} · ${since}` : row.model;
 		const armed = this.armed?.key === `close:${row.address}`;
 		return h_flex()

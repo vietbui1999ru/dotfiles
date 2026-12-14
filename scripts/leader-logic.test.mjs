@@ -129,13 +129,81 @@ test("sizeOf reads a node's px, and null when the node has none", () => {
 	assert.equal(L.sizeOf(tree, "missing"), null);
 });
 
-test("isHerdrPi is true only for the herdr-pi layout", () => {
+test("isHerdrPi is true for herdr and herdr-pi, false for other layouts", () => {
 	assert.equal(L.isHerdrPi("herdr-pi"), true);
+	assert.equal(L.isHerdrPi("herdr"), true);
 	assert.equal(L.isHerdrPi("main"), false);
 	assert.equal(L.isHerdrPi(""), false);
+});
+
+test("the leader's layout key switches to herdr", () => {
+	assert.deepEqual(L.LEADER_MAP.g.args, { name: "herdr" });
+	assert.equal(L.LEADER_MAP.g.label, "Herdr layout");
+});
+
+test("sidebarBlocks gives each layout its own weights, herdr with the fleet block", () => {
+	assert.deepEqual(L.sidebarBlocks("herdr-pi"), { spaces: 1, agents: 2, focus: 1 });
+	assert.deepEqual(L.sidebarBlocks("herdr"), { spaces: 1, agents: 1, fleet: 1, focus: 1 });
+	assert.deepEqual(L.sidebarBlocks("main"), L.SIDEBAR_BLOCKS);
+	assert.deepEqual(L.sidebarBlocks(null), L.SIDEBAR_BLOCKS);
 });
 
 test("rowsFor returns one group's entries in map order", () => {
 	const panels = L.rowsFor("Panels").map((e) => e.key);
 	assert.deepEqual(panels, ["e", "c", "Tab", "b"]);
+});
+
+test("Space, ] and [ enter space mode; ] and [ also run their step once", () => {
+	assert.equal(L.resolveKey(press("Space")).mode, "space");
+	assert.equal(L.resolveKey(press("space")).mode, "space", "GPUI spells the key lowercase");
+	const next = L.resolveKey(press("]"));
+	assert.equal(next.mode, "space");
+	assert.equal(next.command, "space.next");
+	const prev = L.resolveKey(press("["));
+	assert.equal(prev.mode, "space");
+	assert.equal(prev.command, "space.prev");
+});
+
+test("space mode maps each key to its command", () => {
+	assert.deepEqual(L.spaceAction("]"), { command: "space.next" });
+	assert.deepEqual(L.spaceAction("j"), { command: "space.next" });
+	assert.deepEqual(L.spaceAction("l"), { command: "space.next" });
+	assert.deepEqual(L.spaceAction("["), { command: "space.prev" });
+	assert.deepEqual(L.spaceAction("k"), { command: "space.prev" });
+	assert.deepEqual(L.spaceAction("h"), { command: "space.prev" });
+	assert.deepEqual(L.spaceAction("n"), { command: "tab.next" });
+	assert.deepEqual(L.spaceAction("p"), { command: "tab.prev" });
+	for (let i = 1; i <= 9; i++) {
+		assert.deepEqual(L.spaceAction(String(i)), { command: "space.select", args: { index: i } }, `key ${i}`);
+	}
+});
+
+test("a key space mode does not own ends it: escape, enter, cmd-; and the rest", () => {
+	for (const key of ["escape", "enter", ";", "Space", "x", "0", "Tab", ""]) {
+		assert.equal(L.spaceAction(key), null, `key ${JSON.stringify(key)}`);
+	}
+	assert.equal(L.spaceAction(undefined), null);
+	assert.equal(L.spaceAction(null), null);
+});
+
+test("resolveKey still returns the normal entries outside space mode", () => {
+	assert.equal(L.resolveKey(press("n")).command, "tab.next");
+	assert.equal(L.resolveKey(press("p")).command, "tab.prev");
+	assert.equal(L.resolveKey(press("h")).command, "pane.go");
+	assert.equal(L.resolveKey(press("k")).command, "pane.go");
+	assert.equal(L.resolveKey(press("r")).mode, "resize");
+});
+
+test("spaceBandState is one line of space keys with the done hint", () => {
+	const state = L.spaceBandState();
+	assert.equal(state.v, 1);
+	assert.equal(state.mode, "space");
+	assert.equal(state.lines.length, 1);
+	const items = state.lines[0][0].items;
+	assert.deepEqual(items.map((i) => i.text), ["] j l", "[ k h", "n p", "1–9"]);
+	assert.deepEqual(items.map((i) => i.label), ["next", "prev", "tab", "go"]);
+	assert.deepEqual(items[0].keys, ["]", "j", "l"]);
+	assert.equal(state.note, "esc done");
+	assert.match(L.SPACE_HINT, /^SPACE/);
+	assert.match(L.SPACE_HINT, /esc done$/);
 });
