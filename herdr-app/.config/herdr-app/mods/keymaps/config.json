@@ -1,0 +1,13 @@
+{
+  "sources": ["herdr", "leader", "copy-mode", "clip", "nvim"],
+  "keys": {
+    "run": ["enter"],
+    "edit": ["ctrl-e"],
+    "reload": ["ctrl-r"],
+    "close": ["escape"],
+    "next": ["down", "ctrl-n"],
+    "previous": ["up", "ctrl-p"],
+    "nextMatch": ["tab"],
+    "previousMatch": ["shift-tab"]
+  }
+}

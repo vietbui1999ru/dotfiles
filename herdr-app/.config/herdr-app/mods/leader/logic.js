@@ -31,6 +31,7 @@ export const LEADER_MAP = {
   s: { key: "s", label: "Split right", group: "Panes", command: "pane.split", args: { direction: "right" } },
   v: { key: "v", label: "Split down", group: "Panes", command: "pane.split", args: { direction: "down" } },
   x: { key: "x", label: "Close pane", group: "Panes", command: "pane.close" },
+  y: { key: "y", label: "Copy mode", group: "Panes", command: "mod.open", args: { name: "copy-mode" } },
   z: { key: "z", label: "Zoom pane", group: "Panes", command: "pane.zoom" },
   r: { key: "r", label: "Resize mode", group: "Panes", mode: "resize" },
 
@@ -62,6 +63,7 @@ export const LEADER_MAP = {
   g: { key: "g", label: "Herdr-pi layout", group: "App", command: "layout.switch", args: { name: "herdr-pi" } },
   G: { key: "G", label: "Next layout", group: "App", command: "layout.switch" },
   R: { key: "R", label: "Restart Herdr", group: "App", command: "workspaces.restart" },
+  "?": { key: "?", label: "Keymaps", group: "App", command: "mod.open", args: { name: "keymaps" } },
 };
 
 // The leader key's entry for a key event, or null for a key it does not own. Shifted letters
@@ -83,6 +85,17 @@ function isLower(key) {
 // The map as rows for drawing: the entries of one group, in map order.
 export function rowsFor(group) {
   return Object.values(LEADER_MAP).filter((e) => e.group === group);
+}
+
+// Every entry as a key table row, for the keymaps mod. Published through shared state, because
+// the mod loader refuses an import from outside a mod's own folder.
+export function leaderRows() {
+  return Object.values(LEADER_MAP).map((entry) => ({
+    keys: `cmd-; ${entry.key}`,
+    desc: entry.label,
+    command: entry.command ?? null,
+    args: entry.args ?? null,
+  }));
 }
 
 // Shows a key the way it is pressed: the plain key name, with Tab spelled out.

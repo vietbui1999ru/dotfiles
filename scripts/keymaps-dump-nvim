@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Dumps nvim's keymaps for the Herdr keymaps mod: one JSON row per map, with the file and line
+# that set it. Writes ~/.local/state/herdr-keymaps/nvim.json.
+# Usage: keymaps-dump-nvim
+set -euo pipefail
+
+state="${XDG_STATE_HOME:-$HOME/.local/state}/herdr-keymaps"
+out="$state/nvim.json"
+if [ ! -d "$state" ]; then
+	mkdir -p "$state"
+fi
+
+if ! command -v nvim >/dev/null 2>&1; then
+	echo "keymaps-dump-nvim: nvim is not installed" >&2
+	exit 1
+fi
+
+# mktemp so two runs at once cannot write the same Lua file. The trailing slash in TMPDIR on
+# macOS is dropped, and BSD mktemp wants the XXXXXX at the end of the template.
+tmpdir="${TMPDIR:-/tmp}"
+dump="$(mktemp "${tmpdir%/}/herdr-keymaps-dump.XXXXXX")"
+cat >"$dump" <<'LUA'
+-- Runs inside nvim: every normal, visual, select, insert, terminal and operator map, as JSON.
+local modes = { "n", "v", "x", "i", "t", "o" }
+
+-- sid to the file that set the map, so a row can name where it is written.
+local scripts = {}
+for _, script in ipairs(vim.fn.getscriptinfo()) do
+	if script.sid and script.name then
+		scripts[script.sid] = script.name
+	end
+end
+
+local rows = {}
+for _, mode in ipairs(modes) do
+	local ok, maps = pcall(vim.api.nvim_get_keymap, mode)
+	if not ok then
+		maps = {}
+	end
+	for _, map in ipairs(maps) do
+		local lhs = map.lhs or ""
+		-- A <Plug> map without a description is plumbing, not a key anyone presses.
+		if map.desc or lhs:sub(1, 6) ~= "<Plug>" then
+			rows[#rows + 1] = {
+				mode = mode,
+				lhs = lhs,
+				desc = map.desc,
+				rhs = map.rhs,
+				file = scripts[map.sid],
+				line = map.lnum,
+			}
+		end
+	end
+end
+
+local out = vim.env.HERDR_KEYMAPS_OUT
+if not out or out == "" then
+	vim.api.nvim_err_writeln("keymaps-dump-nvim: HERDR_KEYMAPS_OUT is not set")
+	return
+end
+vim.fn.writefile({ vim.json.encode(rows) }, out)
+LUA
+
+trap 'rm -f "$dump"' EXIT
+
+# -V1 sets 'verbose' at startup, which is when a map records its script and line: without it
+# nearly every row has no file. Ex has no quoting of its own, so the path is quoted as a Lua
+# string instead: a space or a quote in TMPDIR cannot split or end it.
+lua_path=${dump//\\/\\\\}
+lua_path=${lua_path//\'/\\\'}
+HERDR_KEYMAPS_OUT="$out" nvim --headless -V1 -c "lua dofile('$lua_path')" +qa
+echo "keymaps-dump-nvim: $(node -e 'process.stdout.write(String(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).length))' "$out" 2>/dev/null || echo "?") maps in $out"

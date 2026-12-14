@@ -294,6 +294,10 @@ if not os.getenv("TMUX") then
 	vim.cmd.packadd("vim-kitty-navigator")
 end
 
+-- Herdr panes: C-hjkl crosses from an nvim edge to the neighbouring pane. Loaded last, so it
+-- wins over the maps above.
+require("custom.plugins.herdr-nav")
+
 vim.cmd.packadd("nvim-tree.lua")
 require("custom.plugins.nvim-tree")
 

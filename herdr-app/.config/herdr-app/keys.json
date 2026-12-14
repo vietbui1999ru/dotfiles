@@ -81,10 +81,15 @@
       }
     },
     "cmd-ctrl-r": "workspaces.restart",
+    "cmd-ctrl-/": "mod.open:keymaps",
     "cmd-;": "mod.open:leader"
   },
   "layout:herdr-pi": {
-    "cmd-;": "ai-spend.leader"
+    "cmd-;": "ai-spend.leader",
+    "ctrl-h": "nav.left",
+    "ctrl-j": "nav.down",
+    "ctrl-k": "nav.up",
+    "ctrl-l": "nav.right"
   },
   "terminal": {
     "cmd-f": "terminal.search",
@@ -96,6 +101,50 @@
     "cmd-left": "send:\u0001",
     "cmd-right": "send:\u0005",
     "cmd-backspace": "send:\u0015",
-    "cmd-ctrl-v": "terminal.paste_image"
+    "cmd-ctrl-v": "terminal.paste_image",
+    "shift-pageup": {
+      "command": "terminal.scroll",
+      "args": {
+        "pages": -1
+      }
+    },
+    "shift-pagedown": {
+      "command": "terminal.scroll",
+      "args": {
+        "pages": 1
+      }
+    },
+    "cmd-shift-up": {
+      "command": "terminal.scroll",
+      "args": {
+        "lines": -3
+      }
+    },
+    "cmd-shift-down": {
+      "command": "terminal.scroll",
+      "args": {
+        "lines": 3
+      }
+    },
+    "cmd-shift-home": {
+      "command": "terminal.scroll",
+      "args": {
+        "to": "top"
+      }
+    },
+    "cmd-shift-end": {
+      "command": "terminal.scroll",
+      "args": {
+        "to": "bottom"
+      }
+    },
+    "cmd-ctrl-[": "mod.open:copy-mode",
+    "cmd-ctrl-y": "mod.open:clip",
+    "cmd-k": {
+      "command": "terminal.send_key",
+      "args": {
+        "keys": "ctrl-l"
+      }
+    }
   }
 }

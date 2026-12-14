@@ -12,7 +12,7 @@ import { props, run, layout, closeOverlay, shared, setShared, theme, notify } fr
 import {
   GROUPS, BAND_ID, BAND_PX, BAND_HINTS_PX, rowsFor, resolveKey, resizeTarget, nextSize, panelAction,
   panelState, sizeOf, isHerdrPi, keyLabel, mapBandState, resizeBandState, hasBand,
-  dividerTarget, shiftWeights, weightOf, SIDEBAR_BLOCKS,
+  dividerTarget, shiftWeights, weightOf, SIDEBAR_BLOCKS, leaderRows,
 } from "./logic.js";
 
 export default class Leader extends View {
@@ -21,6 +21,8 @@ export default class Leader extends View {
     this.mode = "map";
     this.surface = props()?.surface === "band" ? "band" : "popup";
     this.handle.focus();
+    // The keymaps mod lists these keys; shared state is how one mod hands a table to another.
+    setShared("keys.leader", leaderRows());
     if (this.surface === "band") {
       setShared("leader.band", mapBandState());
       // Grow the band to two hint lines, if it is in this layout.
