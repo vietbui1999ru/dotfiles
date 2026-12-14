@@ -1,5 +1,8 @@
 # Login shell setup — sourced once per session, before .zshrc
 # macOS: Terminal/Kitty/SSH all open login shells
+#
+# deduplicate
+typeset -U path PATH
 
 # ── Homebrew ──────────────────────────────────────────────────────────
 if [[ $OSTYPE == darwin* ]]; then
@@ -53,3 +56,4 @@ fi
 
 # Added by Obsidian
 export PATH="$PATH:/Applications/Obsidian.app/Contents/MacOS"
+
