@@ -21,6 +21,25 @@ export const DEFAULT_CONFIG = {
 	},
 };
 
+// The height of one row in the list, in px: the row's text line plus its vertical padding.
+export const ROW_PX = 22;
+
+// One wheel or trackpad event as whole rows. `carry` is the fraction of a row left from earlier
+// events, so a slow trackpad scroll adds up instead of being dropped. `deltaLines` wins when the
+// device reports lines; otherwise `deltaPx` is divided by the row height. GPUI's
+// ScrollWheelEvent.delta is the scroll distance, positive y for a downward scroll, so a positive
+// delta moves the selection to later rows.
+export function wheelStep(carry, deltaLines, deltaPx, rowPx = ROW_PX) {
+	const size = Number.isFinite(rowPx) && rowPx > 0 ? rowPx : ROW_PX;
+	const base = Number.isFinite(carry) ? carry : 0;
+	let lines = 0;
+	if (Number.isFinite(deltaLines)) lines = deltaLines;
+	else if (Number.isFinite(deltaPx)) lines = deltaPx / size;
+	const total = base + lines;
+	const rows = Math.trunc(total);
+	return { rows, carry: total - rows };
+}
+
 // Scope names a query can name. "herdr" holds every keys.json section, so it is matched by kind.
 export const PREFIXES = ["herdr", "leader", "copy", "clip", "nvim"];
 
