@@ -245,6 +245,14 @@ test("a far jump keeps the column when the target row's text is in the window", 
 	assert.equal(out.state.cursor.col, 3, "the column is kept, not reset to 0");
 });
 
+test("a row's text counts columns, not cells", () => {
+	const cells = (list) => list.map(([text, wide = false]) => ({ text, wide }));
+	assert.equal(C.rowText(cells([["a"], [""], ["b"]])), "a b", "an empty cell is a space");
+	assert.equal(C.rowText(cells([["日", true], ["b"]])), "日 b", "a wide cell holds two columns");
+	assert.equal(C.rowText(cells([["日", true], [""], ["b"]])), "日  b");
+	assert.equal(C.rowText([]), "");
+});
+
 test("windowFor reads rows around the cursor and never starts below row 0", () => {
 	assert.deepEqual(C.windowFor(0), { from: 0, count: C.WINDOW_ROWS });
 	assert.deepEqual(C.windowFor(100), { from: 100 - C.WINDOW_BEFORE, count: C.WINDOW_ROWS });

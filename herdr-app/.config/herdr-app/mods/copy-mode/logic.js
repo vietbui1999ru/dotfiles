@@ -149,6 +149,17 @@ function nextWordEnd(rows, row, col) {
 
 const cell = (c) => ({ row: c.row, col: c.col });
 
+// One row's cells as text whose index is the column: an empty cell is a space, and a wide cell
+// is followed by a placeholder for the spacer column the app leaves out.
+export function rowText(cells) {
+	let text = "";
+	for (const entry of cells ?? []) {
+		text += entry?.text ? entry.text : " ";
+		if (entry?.wide) text += " ";
+	}
+	return text;
+}
+
 // The selection commands for the cursor's current place and mode.
 function showActions(state) {
 	if (state.mode === "normal" || !state.anchor) {

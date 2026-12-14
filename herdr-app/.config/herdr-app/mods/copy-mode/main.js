@@ -15,7 +15,7 @@ import {
 	props, run, focused, panes, terminalRows, closeOverlay, notify, theme, home, exec,
 	readTextFile, writeTextFile, setShared,
 } from "herdr";
-import { step, normalizeKey, targetRow, windowFor, statusLine, KEY_TABLE } from "./logic.js";
+import { step, normalizeKey, rowText, targetRow, windowFor, statusLine, KEY_TABLE } from "./logic.js";
 
 // The visible rows when panes() reports no scroll (the alternate screen, a missing view).
 const PAGE_FALLBACK = 24;
@@ -97,7 +97,7 @@ export default class CopyMode extends View {
 		const { from, count } = windowFor(row);
 		const read = terminalRows(this.terminal, from, count);
 		if (!read) return null;
-		return { from, texts: read.rows.map((r) => r.cells.map((c) => c.text).join("")), total: read.total };
+		return { from, texts: read.rows.map((r) => rowText(r.cells)), total: read.total };
 	}
 
 	onKey(event, cx) {
