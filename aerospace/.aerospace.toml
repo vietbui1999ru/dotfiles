@@ -127,16 +127,16 @@ persistent-workspaces = ['0', '1', '2', '3', 'B', 'C', 'M', 'N', 'O', 'P', 'R', 
     cmd-h = [] # Disable "hide application"
     cmd-alt-h = [] # Disable "hide others"
     # Toggle the claude-tui usage popup, centered under the bar (u = usage).
-    alt-u = 'exec-and-forget sketchybar --set claude_usage.popup popup.drawing=toggle'
+    cmd-alt-ctrl-shift-u = 'exec-and-forget sketchybar --set claude_usage.popup popup.drawing=toggle'
     # See: https://nikitabobko.github.io/AeroSpace/commands#layout
-    alt-slash = 'layout tiles horizontal vertical'
-    alt-comma = 'layout accordion vertical horizontal'
+    cmd-alt-ctrl-shift-slash = 'layout tiles horizontal vertical'
+    cmd-alt-ctrl-shift-comma = 'layout accordion vertical horizontal'
 
     # See: https://nikitabobko.github.io/AeroSpace/commands#focus
-    alt-h = 'focus left'
-    alt-j = 'focus down'
-    alt-k = 'focus up'
-    alt-l = 'focus right'
+    cmd-alt-ctrl-shift-h = 'focus left'
+    cmd-alt-ctrl-shift-j = 'focus down'
+    cmd-alt-ctrl-shift-k = 'focus up'
+    cmd-alt-ctrl-shift-l = 'focus right'
 
     # See: https://nikitabobko.github.io/AeroSpace/commands#move
     alt-shift-h = 'move left'
@@ -145,10 +145,10 @@ persistent-workspaces = ['0', '1', '2', '3', 'B', 'C', 'M', 'N', 'O', 'P', 'R', 
     alt-shift-l = 'move right'
 
     # See: https://nikitabobko.github.io/AeroSpace/commands#focus-monitor
-    alt-ctrl-h = 'focus-monitor --wrap-around left'
-    alt-ctrl-l = 'focus-monitor --wrap-around right'
+    cmd-alt-ctrl-shift-ctrl-h = 'focus-monitor --wrap-around left'
+    cmd-alt-ctrl-shift-ctrl-l = 'focus-monitor --wrap-around right'
     # 'next' ignores physical arrangement, so it works however the displays are laid out
-    alt-ctrl-tab = 'focus-monitor --wrap-around next'
+    cmd-alt-ctrl-shift-ctrl-tab = 'focus-monitor --wrap-around next'
 
     # See: https://nikitabobko.github.io/AeroSpace/commands#move-node-to-monitor
     # --focus-follows-window: focus travels with the moved window
@@ -157,42 +157,42 @@ persistent-workspaces = ['0', '1', '2', '3', 'B', 'C', 'M', 'N', 'O', 'P', 'R', 
     alt-ctrl-shift-tab = 'move-node-to-monitor --wrap-around --focus-follows-window next'
 
     # Cycle workspaces on the focused monitor / carry the window along
-    alt-leftSquareBracket = 'workspace --wrap-around prev'
-    alt-rightSquareBracket = 'workspace --wrap-around next'
+    cmd-alt-ctrl-shift-leftSquareBracket = 'workspace --wrap-around prev'
+    cmd-alt-ctrl-shift-rightSquareBracket = 'workspace --wrap-around next'
     alt-shift-leftSquareBracket = 'move-node-to-workspace --wrap-around --focus-follows-window prev'
     alt-shift-rightSquareBracket = 'move-node-to-workspace --wrap-around --focus-follows-window next'
 
     # See: https://nikitabobko.github.io/AeroSpace/commands#resize
-    alt-minus = 'resize smart -50'
-    alt-equal = 'resize smart +50'
+    cmd-alt-ctrl-shift-minus = 'resize smart -50'
+    cmd-alt-ctrl-shift-equal = 'resize smart +50'
 
     # See: https://nikitabobko.github.io/AeroSpace/commands#workspace
-    alt-1 = 'workspace 1'
-    alt-2 = 'workspace 2'
-    alt-3 = 'workspace 3'
+    cmd-alt-ctrl-shift-1 = 'workspace 1'
+    cmd-alt-ctrl-shift-2 = 'workspace 2'
+    cmd-alt-ctrl-shift-3 = 'workspace 3'
 #   alt-4 = 'workspace 4'
 #   alt-5 = 'workspace 5'
 #   alt-6 = 'workspace 6'
 #   alt-7 = 'workspace 7'
 #   alt-8 = 'workspace 8'
 #   alt-9 = 'workspace 9'
-    alt-0 = 'workspace 0'
+    cmd-alt-ctrl-shift-0 = 'workspace 0'
 #   alt-a = 'workspace A' # In your config, you can drop workspace bindings that you don't need
-   alt-b = 'workspace B'
-   alt-c = 'workspace C'
+   cmd-alt-ctrl-shift-b = 'workspace B'
+   cmd-alt-ctrl-shift-c = 'workspace C'
 #   alt-d = 'workspace D'
 #   alt-e = 'workspace E'
 #   alt-f = 'workspace F'
 #   alt-g = 'workspace G'
 #   alt-i = 'workspace I'
-   alt-m = 'workspace M'
-   alt-n = 'workspace N'
-   alt-o = 'workspace O'
-   alt-p = 'workspace P'
+   cmd-alt-ctrl-shift-m = 'workspace M'
+   cmd-alt-ctrl-shift-n = 'workspace N'
+   cmd-alt-ctrl-shift-o = 'workspace O'
+   cmd-alt-ctrl-shift-p = 'workspace P'
 #   alt-q = 'workspace Q'
-   alt-r = 'workspace R'
-   alt-s = 'workspace S'
-   alt-t = 'workspace T'
+   cmd-alt-ctrl-shift-r = 'workspace R'
+   cmd-alt-ctrl-shift-s = 'workspace S'
+   cmd-alt-ctrl-shift-t = 'workspace T'
 #   alt-u = 'workspace U'
 #   alt-v = 'workspace V'
 #   alt-w = 'workspace W'
@@ -235,7 +235,7 @@ persistent-workspaces = ['0', '1', '2', '3', 'B', 'C', 'M', 'N', 'O', 'P', 'R', 
 #   alt-shift-z = 'move-node-to-workspace Z'
 
 # See: https://nikitabobko.github.io/AeroSpace/commands#workspace-back-and-forth
-alt-tab = 'workspace-back-and-forth'
+cmd-alt-ctrl-shift-tab = 'workspace-back-and-forth'
 # See: https://nikitabobko.github.io/AeroSpace/commands#move-workspace-to-monitor
 # Note: refuses workspaces pinned in [workspace-to-monitor-force-assignment]
 alt-shift-tab = 'move-workspace-to-monitor --wrap-around next'

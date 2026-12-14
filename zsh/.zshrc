@@ -84,7 +84,6 @@ fi
 [[ -f "$HOME/.zsh/functions.zsh" ]] && source "$HOME/.zsh/functions.zsh"
 # Headroom proxy routing for herdr, Herdr app and Paseo terminals (no-op elsewhere).
 [[ -f "$HOME/.zsh/headroom.zsh" ]] && source "$HOME/.zsh/headroom.zsh"
-[[ -f "$HOME/.zsh/ai-gateway.zsh" ]] && source "$HOME/.zsh/ai-gateway.zsh"
 [[ -f "$HOME/.zsh/keybindings.zsh" ]] && source "$HOME/.zsh/keybindings.zsh"
 
 # Reset terminal state on each prompt — prevents TUI apps from leaving mouse reporting
@@ -137,16 +136,12 @@ if [ -f "$HOME/.local/bin/env" ]; then . "$HOME/.local/bin/env"; fi
 [ -s "$HOME/.config/envman/load.sh" ] && source "$HOME/.config/envman/load.sh"
 
 # pnpm
-export PNPM_HOME='/Users/vietquocbui/.local/share/pnpm'
+export PNPM_HOME="$HOME/.local/share/pnpm"
 case ":$PATH:" in
   ":$PNPM_HOME/bin:"*) ;;
   *) export PATH="$PNPM_HOME/bin:$PATH" ;;
 esac
-
 # pnpm end
 # >>> ai-gateway >>>
-# The AI gateway virtual key is a secret. gw-on exports it in each new shell,
-# so every program started from the shell can read it. For the hardening steps,
-# see docs/runbooks/mvp-engineer-laptop.md, section "Key safety".
-[ -f "/Users/vietquocbui/.config/ai-gateway/gw.sh" ] && . "/Users/vietquocbui/.config/ai-gateway/gw.sh" && case $- in *i*) gw-on ;; esac
+[ -f "/Users/vietquocbui/.config/ai-gateway/gw.sh" ] && . "/Users/vietquocbui/.config/ai-gateway/gw.sh"
 # <<< ai-gateway <<<

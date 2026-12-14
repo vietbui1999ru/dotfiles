@@ -1,19 +1,22 @@
-app_version: 1.0.0
+app_version: 1.1.0
 behavior_configs:
-- base_move_speed: 5.0
+- base_move_speed: 6.5
   base_wheel_speed: 16.0
   default_mouse_action: click
   free_mode_after_move: false
-  free_mode_auto_off_s: 10
+  free_mode_auto_off_s: 3
   grid_action_level: subgrid
   hide_cursor_on_click: false
   hide_location: bottom_left
   initial_action_location: system_cursor
   initial_overlay_monitor: with_mouse
+  label_chars: ASDFGHJKLXCVBN
+  label_menu_bar: true
+  modifier_tap_mask_key: auto
   mouse_value_cycle_behavior: once
   move_duration_ms: 100
   move_real_cursor_with_virtual: false
-  move_speed_multiplier: 3.0
+  move_speed_multiplier: 5.0
   movement_easing: 0.2
   multi_action_timeout_ms: 400
   name: main_behavior
@@ -24,6 +27,7 @@ behavior_configs:
   wheel_step_size: 100.0
   wheel_step_size_large: 500.0
 classname: AppConfig
+custom_actions: []
 custom_monitor_assignments: []
 custom_mouse_scaling: 1.0
 custom_mouse_screen_offset_scaling: 1.0
@@ -33,10 +37,12 @@ display_input: none
 event_tap_location: hid_head
 excluded_input_devices: []
 general_settings:
+  app_window_theme: system
   automatically_check_for_updates: true
   check_for_preview_releases: false
-  hide_welcome_screen: false
-  ignore_update_to_version: null
+  has_enabled_accessibility_for_label_mode__linux: false
+  hide_welcome_screen: true
+  ignore_update_to_version: ''
 grid_configs:
 - always_show_subgrid: false
   grid_defn:
@@ -58,226 +64,214 @@ grid_configs:
   hold_subgrid_key_for_nudge: false
   name: position_based_columns
   nudges_per_cell: 4
+  reverse_level_2_keys_on_right: false
   strategy: subgrid
-  subgrid_dims:
-  - 10
-  - 3
+  subgrid_cols: 10
   subgrid_mouse_action_keys: QWERT YUIOP ASDFG HJKL; ZXCVB NM,./
+  subgrid_rows: 3
 keyboard_layout:
-  id: com.apple.keylayout.US
-  name: U.S.
-  vk_to_char:
-    0:
-    - a
-    - A
-    1:
-    - s
-    - S
-    2:
-    - d
-    - D
-    3:
-    - f
-    - F
-    4:
-    - h
-    - H
-    5:
-    - g
-    - G
-    6:
-    - z
-    - Z
-    7:
-    - x
-    - X
-    8:
-    - c
-    - C
-    9:
-    - v
-    - V
-    10:
-    - "\xA7"
-    - "\xB1"
-    11:
-    - b
-    - B
-    12:
-    - q
-    - Q
-    13:
-    - w
-    - W
-    14:
-    - e
-    - E
-    15:
-    - r
-    - R
-    16:
-    - y
-    - Y
-    17:
-    - t
-    - T
-    18:
-    - '1'
-    - '!'
-    19:
-    - '2'
-    - '@'
-    20:
-    - '3'
-    - '#'
-    21:
-    - '4'
-    - $
-    22:
-    - '6'
-    - ^
-    23:
-    - '5'
-    - '%'
-    24:
-    - '='
-    - +
-    25:
-    - '9'
-    - (
-    26:
-    - '7'
-    - '&'
-    27:
-    - '-'
-    - _
-    28:
-    - '8'
-    - '*'
-    29:
-    - '0'
-    - )
-    30:
-    - ']'
-    - '}'
-    31:
-    - o
-    - O
-    32:
-    - u
-    - U
-    33:
-    - '['
-    - '{'
-    34:
-    - i
-    - I
-    35:
-    - p
-    - P
-    36: "\r"
-    37:
-    - l
-    - L
-    38:
-    - j
-    - J
-    39:
-    - ''''
-    - '"'
-    40:
-    - k
-    - K
-    41:
-    - ;
-    - ':'
-    42:
-    - \
-    - '|'
-    43:
-    - ','
-    - <
-    44:
-    - /
-    - '?'
-    45:
-    - n
-    - N
-    46:
-    - m
-    - M
-    47:
-    - .
-    - '>'
-    48: "\t"
-    49: ' '
-    50:
-    - '`'
-    - '~'
-    51: "\b"
-    52: "\x03"
-    53: "\e"
-    65: .
-    66:
-    - "\x1D"
-    - '*'
-    67: '*'
-    69: +
-    70:
-    - "\x1C"
-    - +
-    71: "\e"
-    72:
+  code_to_char:
+    ArrowDown: "\x1F"
+    ArrowLeft: "\x1C"
+    ArrowRight: "\x1D"
+    ArrowUp: "\x1E"
+    AudioVolumeUp:
     - "\x1F"
     - '='
-    75: /
-    76: "\x03"
-    77:
-    - "\x1E"
+    Backquote:
+    - '`'
+    - '~'
+    Backslash:
+    - \
+    - '|'
+    Backspace: "\b"
+    BracketLeft:
+    - '['
+    - '{'
+    BracketRight:
+    - ']'
+    - '}'
+    Comma:
+    - ','
+    - <
+    ContextMenu: "\x10"
+    Delete: "\x7F"
+    Digit0:
+    - '0'
+    - )
+    Digit1:
+    - '1'
+    - '!'
+    Digit2:
+    - '2'
+    - '@'
+    Digit3:
+    - '3'
+    - '#'
+    Digit4:
+    - '4'
+    - $
+    Digit5:
+    - '5'
+    - '%'
+    Digit6:
+    - '6'
+    - ^
+    Digit7:
+    - '7'
+    - '&'
+    Digit8:
+    - '8'
+    - '*'
+    Digit9:
+    - '9'
+    - (
+    End: "\x04"
+    Enter: "\r"
+    Equal:
+    - '='
+    - +
+    Escape: "\e"
+    F1: "\x10"
+    F10: "\x10"
+    F11: "\x10"
+    F12: "\x10"
+    F13: "\x10"
+    F14: "\x10"
+    F15: "\x10"
+    F16: "\x10"
+    F2: "\x10"
+    F3: "\x10"
+    F4: "\x10"
+    F5: "\x10"
+    F6: "\x10"
+    F7: "\x10"
+    F8: "\x10"
+    F9: "\x10"
+    Home: "\x01"
+    Insert: "\x05"
+    IntlBackslash:
+    - "\xA7"
+    - "\xB1"
+    KeyA:
+    - a
+    - A
+    KeyB:
+    - b
+    - B
+    KeyC:
+    - c
+    - C
+    KeyD:
+    - d
+    - D
+    KeyE:
+    - e
+    - E
+    KeyF:
+    - f
+    - F
+    KeyG:
+    - g
+    - G
+    KeyH:
+    - h
+    - H
+    KeyI:
+    - i
+    - I
+    KeyJ:
+    - j
+    - J
+    KeyK:
+    - k
+    - K
+    KeyL:
+    - l
+    - L
+    KeyM:
+    - m
+    - M
+    KeyN:
+    - n
+    - N
+    KeyO:
+    - o
+    - O
+    KeyP:
+    - p
+    - P
+    KeyQ:
+    - q
+    - Q
+    KeyR:
+    - r
+    - R
+    KeyS:
+    - s
+    - S
+    KeyT:
+    - t
+    - T
+    KeyU:
+    - u
+    - U
+    KeyV:
+    - v
+    - V
+    KeyW:
+    - w
+    - W
+    KeyX:
+    - x
+    - X
+    KeyY:
+    - y
+    - Y
+    KeyZ:
+    - z
+    - Z
+    Lang1: "\x10"
+    Lang2: "\x10"
+    Minus:
+    - '-'
+    - _
+    NumLock: "\e"
+    Numpad0: '0'
+    Numpad1: '1'
+    Numpad2: '2'
+    Numpad3: '3'
+    Numpad4: '4'
+    Numpad5: '5'
+    Numpad6: '6'
+    Numpad7: '7'
+    Numpad8: '8'
+    Numpad9: '9'
+    NumpadAdd: +
+    NumpadDecimal: .
+    NumpadDivide: /
+    NumpadEnter: "\x03"
+    NumpadEqual: '='
+    NumpadMultiply: '*'
+    NumpadSubtract: '-'
+    PageDown: "\f"
+    PageUp: "\v"
+    Period:
+    - .
+    - '>'
+    Quote:
+    - ''''
+    - '"'
+    Semicolon:
+    - ;
+    - ':'
+    Slash:
     - /
-    78: '-'
-    81: '='
-    82: '0'
-    83: '1'
-    84: '2'
-    85: '3'
-    86: '4'
-    87: '5'
-    88: '6'
-    89: '7'
-    91: '8'
-    92: '9'
-    96: "\x10"
-    97: "\x10"
-    98: "\x10"
-    99: "\x10"
-    100: "\x10"
-    101: "\x10"
-    102: "\x10"
-    103: "\x10"
-    104: "\x10"
-    105: "\x10"
-    106: "\x10"
-    107: "\x10"
-    108: "\x10"
-    109: "\x10"
-    110: "\x10"
-    111: "\x10"
-    112: "\x10"
-    113: "\x10"
-    114: "\x05"
-    115: "\x01"
-    116: "\v"
-    117: "\x7F"
-    118: "\x10"
-    119: "\x04"
-    120: "\x10"
-    121: "\f"
-    122: "\x10"
-    123: "\x1C"
-    124: "\x1D"
-    125: "\x1F"
-    126: "\x1E"
+    - '?'
+    Space: ' '
+    Tab: "\t"
+  id: com.apple.keylayout.US
+  name: U.S.
 keymaps:
 - entries:
     back click: null
@@ -294,9 +288,11 @@ keymaps:
     decrease overlay opacity: ArrowDown
     edit config: Tab
     enter free mode: null
+    enter label mode: null
     execute mouse action: Space
     execute mouse move: OptionLeft tap
     exit free mode: Escape
+    exit label mode: null
     force overlay resize: null
     forward click: null
     forward mouse button: W
@@ -305,7 +301,7 @@ keymaps:
     hold for back button: null
     hold for drag: CommandLeft
     hold for forward button: null
-    hold for free mode: ControlLeft
+    hold for free mode: null
     hold for middle button: null
     hold for move: OptionLeft
     hold for right button: CommandRight
@@ -335,7 +331,7 @@ keymaps:
     right click: null
     right mouse button: R
     right mouse button (w/o overlay): null
-    show overlay: ControlLeft tap
+    show overlay: null
     subgrid nudge down:
     - D
     - K
@@ -348,13 +344,14 @@ keymaps:
     subgrid nudge up:
     - E
     - I
-    switch monitor left: ShiftLeft tap
-    switch monitor right: ShiftRight tap
-    toggle app enabled: null
+    switch monitor left: CmdRight double tap
+    switch monitor right: CmdLeft double tap
+    toggle app enabled: Cmd+shift+m triple tap
     toggle continuous mode: null
     toggle continuous mode until closed: '1'
-    toggle free mode: null
-    toggle overlay: null
+    toggle free mode: Cmd+shift+m tap
+    toggle label mode: null
+    toggle overlay: ShiftLeft double tap
     toggle overlay lock: null
     undo last key: Backspace
     wheel down: ','
@@ -406,6 +403,14 @@ style_configs:
     - 0.0
     - 0.0
   char_anchor: center
+  char_bg_height: 1.1
+  char_bg_rgba:
+  - 0.02
+  - 0.04
+  - 0.06
+  - 0.0
+  char_bg_roundness: 0.25
+  char_bg_width: 1.0
   char_display: all
   char_spacing_cell_width_ratio: 0.5
   char_spacing_font_size_ratio: 0.5
@@ -439,6 +444,7 @@ style_configs:
   cursor_size: 7
   font_family: '[Apple System Font]'
   font_size_multiplier: 0.4
+  font_style: normal
   font_weight: 500
   free_mode_indicator_offset_x: 20.0
   free_mode_indicator_offset_y: 20.0
@@ -461,6 +467,18 @@ style_configs:
   - 0.48
   - 0.95
   - 0.2
+  label_align: center
+  label_bg_rgba:
+  - 1.0
+  - 0.84
+  - 0.04
+  - 0.95
+  label_font_size: 12
+  label_text_rgba:
+  - 0.0
+  - 0.0
+  - 0.0
+  - 1.0
   name: default
   show_initial_highlight: false
   subgrid_font_size_multiplier: 0.75
@@ -492,3 +510,4 @@ style_configs:
   toast_opacity: 0.5
   use_bg_color_transforms: false
   window_opacity: 1.0
+translate_presets_to_keyboard_layout: true

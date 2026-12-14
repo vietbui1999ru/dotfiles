@@ -3,7 +3,7 @@
 # Upgrade with `mise up` (Homebrew no longer covers these).
 [tools]
 # Runtimes
-go = "latest"
+go = "1.27.4"
 node = "lts"
 bun = "latest"  # package manager for node tools; node stays the runtime
 uv = "latest"
@@ -36,4 +36,8 @@ rtk = "latest"
 jq = "latest"
 yq = "latest"
 age = "1.3.2"
+sops = "3.13.3"
+"go:github.com/golangci/golangci-lint/v2/cmd/golangci-lint" = "latest"
+caddy = "latest"
+java = "21"
 
