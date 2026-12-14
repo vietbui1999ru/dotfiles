@@ -167,6 +167,51 @@ test("writeList refuses a stale snapshot through the write it was given", async 
 	assert.equal(calls[1].expected, null, "a missing file writes with expected null");
 });
 
+test("updateList writes with the snapshot its change was built from", async () => {
+	const calls = [];
+	const store = io(H.serialize([{ text: "old", at: 1 }]));
+	store.write = async (path, text, expected) => { calls.push(expected); store.files.set(path, text); return null; };
+	const list = await H.updateList((stored) => H.add(stored, "new", 2), store);
+	assert.deepEqual(texts(list), ["new", "old"]);
+	assert.equal(calls.length, 1);
+	assert.equal(calls[0], H.serialize([{ text: "old", at: 1 }]), "the text it read, not a later read");
+});
+
+test("a rejected snapshot reads again and retries once", async () => {
+	const path = H.statePath("/home/me");
+	const files = new Map([[path, H.serialize([{ text: "old", at: 1 }])]]);
+	let writes = 0;
+	const store = {
+		home: "/home/me",
+		read: async (file) => files.get(file) ?? null,
+		ensureDir: async () => {},
+		write: async (file, text, expected) => {
+			writes++;
+			if (expected !== (files.get(file) ?? null)) throw new Error("stale snapshot");
+			if (writes === 1) {
+				// Another copy writes between the read and this write.
+				files.set(file, H.serialize([{ text: "other", at: 2 }]));
+				throw new Error("stale snapshot");
+			}
+			files.set(file, text);
+			return null;
+		},
+	};
+	const list = await H.updateList((stored) => H.add(stored, "mine", 3), store);
+	assert.equal(writes, 2, "one retry");
+	assert.deepEqual(texts(list), ["mine", "other"]);
+	assert.deepEqual(texts(H.parse(files.get(path))), ["mine", "other"]);
+});
+
+test("updateList writes nothing when the change keeps the list", async () => {
+	const store = io(H.serialize([{ text: "old", at: 1 }]));
+	let writes = 0;
+	const write = store.write;
+	store.write = async (...args) => { writes++; return write(...args); };
+	assert.deepEqual(texts(await H.updateList((stored) => stored, store)), ["old"]);
+	assert.equal(writes, 0);
+});
+
 test("the key table lists every picker key", () => {
 	const keys = H.KEY_TABLE.flatMap((entry) => entry.keys.split(" ")).filter((key) => key !== "arrows");
 	for (const key of ["j", "k", "enter", "d", "/", "escape"]) assert.ok(keys.includes(key), `key ${key}`);

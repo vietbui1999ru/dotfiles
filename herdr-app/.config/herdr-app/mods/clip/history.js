@@ -100,6 +100,22 @@ export async function writeList(list, io, expected) {
 	return list;
 }
 
+// Applies `change` to the stored list and writes it with the snapshot it was read from, so the
+// read cannot age between building the list and writing it. A rejected snapshot means another
+// writer came first: read again, apply the change to what is now stored, and write once more.
+export async function updateList(change, io) {
+	let { list, raw } = await readList(io);
+	const next = change(list);
+	if (next === list) return list;
+	try {
+		return await writeList(next, io, raw);
+	} catch {
+		({ list, raw } = await readList(io));
+		const retry = change(list);
+		return retry === list ? list : writeList(retry, io, raw);
+	}
+}
+
 // Records one copy, as copy-mode's yank and the picker's open both do.
 export async function record(text, io) {
 	const { list, raw } = await readList(io);

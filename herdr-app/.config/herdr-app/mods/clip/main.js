@@ -12,7 +12,7 @@ import { v_flex, h_flex } from "gpui-base";
 import {
 	props, run, closeOverlay, notify, theme, home, exec, readTextFile, writeTextFile, shared, setShared,
 } from "herdr";
-import { KEY_TABLE, LIMIT, add, deleteAt, filter as filterList, readList, rowText, stateDir, writeList } from "./history.js";
+import { KEY_TABLE, LIMIT, add, deleteAt, filter as filterList, readList, rowText, stateDir, updateList } from "./history.js";
 
 // Rows drawn at once. The window of rows follows the selection, so no scroll handle is needed.
 const VISIBLE = 12;
@@ -34,13 +34,6 @@ export default class Clip extends View {
 	load(cx) {
 		cx.spawn(async (cx) => {
 			const io = this.io();
-			let stored = [];
-			try {
-				const history = await readList(io);
-				stored = history.list;
-			} catch (e) {
-				console.error("clip: reading the history:", e?.message ?? e);
-			}
 			let fresh = "";
 			try {
 				const pasted = await exec("pbpaste");
@@ -50,19 +43,14 @@ export default class Clip extends View {
 			}
 			const yanked = pendingTexts();
 			const now = Date.now();
-			const next = yanked.reduce((list, text) => add(list, text, now), add(stored, fresh, now));
-			this.list = next;
-			if (next === stored) {
-				if (yanked.length) setShared("clip.pending", []);
-				cx.notify();
-				return;
-			}
+			const change = (list) => yanked.reduce((acc, text) => add(acc, text, now), add(list, fresh, now));
 			try {
-				const { raw } = await readList(io);
-				await writeList(next, io, raw);
+				this.list = await updateList(change, io);
 				if (yanked.length) setShared("clip.pending", []);
 			} catch (e) {
 				console.error("clip: saving the history:", e?.message ?? e);
+				const { list } = await readList(io);
+				this.list = change(list);
 			}
 			cx.notify();
 		});
@@ -141,9 +129,11 @@ export default class Clip extends View {
 		cx.notify();
 		cx.spawn(async () => {
 			try {
-				const io = this.io();
-				const { raw } = await readList(io);
-				await writeList(this.list, io, raw);
+				// The same delete against whatever is stored now: another copy may have written.
+				await updateList((stored) => {
+					const at = stored.findIndex((item) => item.text === entry.text);
+					return at < 0 ? stored : deleteAt(stored, at);
+				}, this.io());
 			} catch (e) {
 				console.error("clip: saving the history:", e?.message ?? e);
 			}
