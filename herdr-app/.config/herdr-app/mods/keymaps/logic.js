@@ -276,11 +276,13 @@ export function keyLines(text) {
 // and written back, so a missing final comma or a quote in a key cannot leave it unparseable.
 export function descWith(text, id) {
 	let descs = {};
-	try {
-		const parsed = JSON.parse(text || "{}");
-		if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) descs = parsed;
-	} catch {
-		descs = {};
+	if (text && text.trim()) {
+		try {
+			const parsed = JSON.parse(text);
+			if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) descs = parsed;
+		} catch {
+			return { text, line: 1, changed: false, invalid: true };
+		}
 	}
 	const present = Object.prototype.hasOwnProperty.call(descs, id);
 	if (!present) descs[id] = "";

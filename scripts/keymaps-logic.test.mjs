@@ -162,6 +162,21 @@ test("descWith leaves a file that already holds the entry alone", () => {
 	assert.equal(out.line, 2);
 });
 
+test("descWith refuses to rewrite a file that does not parse", () => {
+	const file = '{ "a": "b",, }';
+	const out = K.descWith(file, "x:y");
+	assert.equal(out.changed, false);
+	assert.equal(out.invalid, true);
+	assert.equal(out.line, 1);
+	assert.equal(out.text, file);
+});
+
+test("descWith treats whitespace only as an empty file", () => {
+	const out = K.descWith("  \n", "x:y");
+	assert.equal(out.changed, true);
+	assert.deepEqual(JSON.parse(out.text), { "x:y": "" });
+});
+
 test("tab never replaces the query with a prefix that leaves it behind", () => {
 	const rows = [{ keys: "cmd-d" }, { keys: "cmd-shift-d" }];
 	assert.deepEqual(K.complete("z", rows), { query: "z", advanced: false }, "a desc match completes nothing");

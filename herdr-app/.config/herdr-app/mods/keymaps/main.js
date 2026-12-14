@@ -157,6 +157,14 @@ export default class Keymaps extends View {
 		const path = descPath();
 		const raw = await readTextFile(path).catch(() => null);
 		const entry = descWith(raw ?? "", `${row.scope}:${row.keys}`);
+		if (entry.invalid) {
+			notify({
+				title: "keymaps.desc.json does not parse",
+				body: "Opened it at line 1 to fix.",
+				level: "warning",
+			});
+			return { file: path, line: 1 };
+		}
 		if (entry.changed) await writeTextFile(path, entry.text, raw ?? null);
 		return { file: path, line: entry.line };
 	}
