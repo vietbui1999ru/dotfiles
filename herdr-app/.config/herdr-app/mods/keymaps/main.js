@@ -202,7 +202,7 @@ export default class Keymaps extends View {
 					.child(div().flex_1().truncate().text_color(isSelected ? t.foreground : t.muted).child(row.desc ?? ""))
 					.child(div().w(90).truncate().text_size(10).text_color(t.dim).child(row.scope ?? ""));
 			})))
-			.child(div().text_size(10).text_color(t.dim).truncate().child(preview(selected ? rows[selected] : null)))
+			.child(div().text_size(10).text_color(t.dim).truncate().child(preview(rows[selected] ?? null)))
 			.child(h_flex().justify_between()
 				.child(div().text_size(10).text_color(t.dim).truncate()
 					.child("tab complete · ↑↓ move · enter run · ctrl-e edit · ctrl-r reload · esc close"))
