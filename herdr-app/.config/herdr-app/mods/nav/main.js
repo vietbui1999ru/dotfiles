@@ -13,13 +13,16 @@ export default class Nav extends View {
 	init(_p, cx) {
 		// A check has no panes and no keys to serve.
 		if (checking()) return;
-		cx.spawn(async () => {
+		// Spawned with cx so a reload ends the loop: the old copy's tasks stop at its next cx use.
+		cx.spawn(async (cx) => {
 			for (;;) {
 				const direction = directionOf(await nextCommand());
-				if (!direction) continue;
-				const pane = panes().find((p) => p.focused);
-				const action = decide(pane, direction);
-				if (action) run(action.command, action.args);
+				if (direction) {
+					const pane = panes().find((p) => p.focused);
+					const action = decide(pane, direction);
+					if (action) run(action.command, action.args);
+				}
+				cx.notify();
 			}
 		});
 	}
