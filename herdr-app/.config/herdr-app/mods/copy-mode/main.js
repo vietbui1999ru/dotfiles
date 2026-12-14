@@ -15,7 +15,7 @@ import {
 	props, run, focused, panes, terminalRows, closeOverlay, notify, theme, home, exec,
 	readTextFile, writeTextFile, setShared,
 } from "herdr";
-import { step, normalizeKey, windowFor, statusLine, KEY_TABLE } from "./logic.js";
+import { step, normalizeKey, targetRow, windowFor, statusLine, KEY_TABLE } from "./logic.js";
 
 // The visible rows when panes() reports no scroll (the alternate screen, a missing view).
 const PAGE_FALLBACK = 24;
@@ -91,19 +91,20 @@ export default class CopyMode extends View {
 		return pane?.scroll?.len ?? PAGE_FALLBACK;
 	}
 
-	// The rows around the cursor, as the text motions need them.
-	readRows() {
-		const { from, count } = windowFor(this.state.cursor.row);
+	// The rows around `row`: the cursor's row, or the row a far jump lands on, so the column is
+	// clamped against the row the cursor really lands on.
+	readRows(row = this.state.cursor.row) {
+		const { from, count } = windowFor(row);
 		const read = terminalRows(this.terminal, from, count);
 		if (!read) return null;
-		return { from, texts: read.rows.map((row) => row.cells.map((c) => c.text).join("")), total: read.total };
+		return { from, texts: read.rows.map((r) => r.cells.map((c) => c.text).join("")), total: read.total };
 	}
 
 	onKey(event, cx) {
 		if (!this.state) return;
 		const key = normalizeKey(event);
 		if (!key) return;
-		const rows = this.readRows();
+		const rows = this.readRows(targetRow(this.state, key));
 		if (!rows) return;
 		const out = step({ ...this.state, total: rows.total, page: this.pageRows() }, key, rows);
 		this.state = out.state;

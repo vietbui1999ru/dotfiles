@@ -167,7 +167,6 @@ const PAGE_KEYS = new Set(["ctrl-u", "ctrl-d", "ctrl-b", "ctrl-f"]);
 export function step(state, key, rows) {
 	const next = { ...state, cursor: cell(state.cursor), anchor: state.anchor ? cell(state.anchor) : null };
 	const view = rows ?? { from: 0, texts: [] };
-	const page = Math.max(1, Math.floor(state.page || 24));
 
 	if (key === "escape" || key === "q") return { state: next, actions: [{ effect: "close" }] };
 	if (key === "/" || key === "?") return { state: next, actions: [{ effect: "close" }, { effect: "search" }] };
@@ -205,12 +204,7 @@ export function step(state, key, rows) {
 	else if (key === "l" || key === "right") next.cursor.col = clampColumn(view, next.cursor.row, next.cursor.col + 1);
 	else if (key === "j" || key === "down") moveRow(next, view, 1);
 	else if (key === "k" || key === "up") moveRow(next, view, -1);
-	else if (key === "g") moveRow(next, view, -next.cursor.row, 0);
-	else if (key === "G") moveRow(next, view, state.total - 1 - next.cursor.row, state.total - 1);
-	else if (key === "ctrl-u") moveRow(next, view, -Math.max(1, Math.floor(page / 2)));
-	else if (key === "ctrl-d") moveRow(next, view, Math.max(1, Math.floor(page / 2)));
-	else if (key === "ctrl-b") moveRow(next, view, -page);
-	else if (key === "ctrl-f") moveRow(next, view, page);
+	else if (key === "g" || key === "G" || PAGE_KEYS.has(key)) moveRow(next, view, jumpRows(next, key));
 	else if (key === "0") next.cursor.col = 0;
 	else if (key === "$") next.cursor.col = lastNonBlank(lineText(view, next.cursor.row));
 	else if (key === "^") next.cursor.col = firstNonBlank(lineText(view, next.cursor.row));
@@ -223,12 +217,30 @@ export function step(state, key, rows) {
 	return { state: next, actions: showActions(next) };
 }
 
-// Moves the cursor by `delta` rows, or to `absolute` when given, and keeps the column inside
-// the new row. Both ends clamp to the view.
-function moveRow(state, rows, delta, absolute) {
-	const row = absolute === undefined ? state.cursor.row + delta : absolute;
-	state.cursor.row = clampRow(state, row);
+// Moves the cursor by `delta` rows and keeps the column inside the new row. Both ends clamp to
+// the view.
+function moveRow(state, rows, delta) {
+	state.cursor.row = clampRow(state, state.cursor.row + delta);
 	state.cursor.col = clampColumn(rows, state.cursor.row, state.cursor.col);
+}
+
+// How far a key jumps: the page keys by a page or half of one, g and G to the view's ends.
+function jumpRows(state, key) {
+	const page = Math.max(1, Math.floor(state.page || 24));
+	if (key === "g") return -state.cursor.row;
+	if (key === "G") return state.total - 1 - state.cursor.row;
+	if (key === "ctrl-u") return -Math.max(1, Math.floor(page / 2));
+	if (key === "ctrl-d") return Math.max(1, Math.floor(page / 2));
+	if (key === "ctrl-b") return -page;
+	if (key === "ctrl-f") return page;
+	return 0;
+}
+
+// The row a jump lands on, clamped to the view. main.js reads that row's text before step runs:
+// a jump past the read window would otherwise clamp the cursor's column against a row it does
+// not hold, and the column would reset to 0.
+export function targetRow(state, key) {
+	return clampRow(state, state.cursor.row + jumpRows(state, key));
 }
 
 // The rows to read for the window around the cursor: from, count.

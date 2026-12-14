@@ -224,6 +224,27 @@ test("statusLine names the mode and the cursor place", () => {
 	assert.equal(C.statusLine(state({ mode: "vline" })), "V-LINE  0:0  of 3");
 });
 
+test("targetRow names the row a jump lands on, clamped to the view", () => {
+	const at = (key, over = {}) => C.targetRow(state({ total: 100, page: 10, cursor: { row: 40, col: 3 }, ...over }), key);
+	assert.equal(at("G"), 99);
+	assert.equal(at("g"), 0);
+	assert.equal(at("ctrl-d"), 45);
+	assert.equal(at("ctrl-f"), 50);
+	assert.equal(at("ctrl-b", { cursor: { row: 5, col: 3 } }), 0, "clamped at row 0");
+	assert.equal(at("j"), 40, "a one-row move stays put");
+});
+
+test("a far jump keeps the column when the target row's text is in the window", () => {
+	// main.js reads the rows around targetRow, so G lands on a row the window holds.
+	const state100 = state({ total: 100, page: 10, cursor: { row: 40, col: 3 } });
+	const target = C.targetRow(state100, "G");
+	assert.equal(target, 99);
+	const texts = Array.from({ length: 9 }, (_, i) => (i === 8 ? "abcdef" : ""));
+	const out = C.step(state100, "G", rows(91, texts));
+	assert.equal(out.state.cursor.row, 99);
+	assert.equal(out.state.cursor.col, 3, "the column is kept, not reset to 0");
+});
+
 test("windowFor reads rows around the cursor and never starts below row 0", () => {
 	assert.deepEqual(C.windowFor(0), { from: 0, count: C.WINDOW_ROWS });
 	assert.deepEqual(C.windowFor(100), { from: 100 - C.WINDOW_BEFORE, count: C.WINDOW_ROWS });
