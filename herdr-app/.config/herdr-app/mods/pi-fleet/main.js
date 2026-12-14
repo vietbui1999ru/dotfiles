@@ -30,7 +30,7 @@ import {
 	readTextFile,
 	writeTextFile,
 } from "herdr";
-import { piRows, planSync, nextAddress, windowSpec, duration, reviewRows, approveMessage, cleanupRows, removeMessage, canClose, mergeAgentRows, displayedOrder, subTree, pinnedFirst, byUrgency, pruneChanged, errorReport, reportDir, lastErrorPath, reportFileName } from "./logic.js";
+import { piRows, planSync, nextAddress, windowSpec, duration, reviewRows, approveMessage, cleanupRows, removeMessage, canClose, mergeAgentRows, displayedOrder, subTree, pinnedFirst, byUrgency, pruneChanged, errorReport, reportDir, lastErrorPath, reportFileName, clearableRows, clearMessage } from "./logic.js";
 
 // Opens a run's changes in the Changes panel: picks the run for it, then shows the panel.
 function openRunChanges(run_) {
@@ -167,6 +167,7 @@ export default class PiFleet extends View {
 				if (c === "new") this.toggleNew();
 				if (c === "next") this.focusNext();
 				if (c === "monitor") this.openMonitor();
+				if (c === "clear") this.clearFinished(cx);
 				cx.notify();
 			}
 		});
@@ -323,8 +324,35 @@ export default class PiFleet extends View {
 		}
 	}
 
+	// The clear key: the first press counts the finished or failed Pi runs and arms for 4 seconds;
+	// a second press inside that kills the rows computed at that moment, one at a time.
+	clearFinished(cx) {
+		const armed = this.armed?.key === "clear";
+		const count = clearableRows(terminals()).length;
+		if (!armed && count === 0) {
+			notify({ title: clearMessage(0), timeout: 3000 });
+			return;
+		}
+		if (!armed) notify({ title: `Clear ${count} finished Pi runs? Press again`, timeout: 4000 });
+		this.arm(cx, "clear", () => {
+			cx.spawn(async (cx) => {
+				const rows = clearableRows(terminals());
+				const failed = [];
+				for (const row of rows) {
+					try {
+						await run("terminal.kill", { terminal: row.address });
+					} catch (e) {
+						failed.push(String(e?.message ?? e));
+					}
+				}
+				notify({ title: clearMessage(rows.length, failed), timeout: 4000 });
+				this.sync(cx);
+			});
+		}, 4000);
+	}
+
 	// Two clicks: the first arms the button for 3 seconds, a second click inside that acts.
-	arm(cx, key, onConfirm) {
+	arm(cx, key, onConfirm, ms = 3000) {
 		if (this.armed?.key === key) {
 			this.armed = undefined;
 			onConfirm();
@@ -333,7 +361,7 @@ export default class PiFleet extends View {
 		const token = {};
 		this.armed = { key, token };
 		cx.notify();
-		cx.timer.after(3000, (cx) => {
+		cx.timer.after(ms, (cx) => {
 			if (this.armed?.token !== token) return;
 			this.armed = undefined;
 			cx.notify();
