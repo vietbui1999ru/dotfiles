@@ -59,6 +59,7 @@ export const LEADER_MAP = {
   a: { key: "a", label: "New agent", group: "Pi", command: "pi-fleet.new" },
   o: { key: "o", label: "Next agent", group: "Pi", command: "pi-fleet.next" },
   m: { key: "m", label: "Monitor", group: "Pi", command: "pi-fleet.monitor" },
+  A: { key: "A", label: "Jump to attention", group: "Pi", command: "mod.open", args: { name: "attention" } },
 
   g: { key: "g", label: "Herdr-pi layout", group: "App", command: "layout.switch", args: { name: "herdr-pi" } },
   G: { key: "G", label: "Next layout", group: "App", command: "layout.switch" },
@@ -105,7 +106,9 @@ export function columnsFor(groups = GROUPS, maxRows = 16) {
     column.push(group);
     rows += height;
   }
-  if (column.length) columns.push(column);
+  if (column.length) {
+    columns.push(column);
+  }
   return columns;
 }
 
