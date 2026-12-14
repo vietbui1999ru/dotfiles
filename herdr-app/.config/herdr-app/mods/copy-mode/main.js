@@ -12,8 +12,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex } from "gpui-base";
 import {
-	props, run, focused, panes, terminalRows, closeOverlay, notify, theme, home, exec,
-	readTextFile, writeTextFile, setShared,
+	props, run, focused, panes, terminalRows, closeOverlay, notify, theme, exec, shared, setShared,
 } from "herdr";
 import { step, normalizeKey, rowText, targetRow, windowFor, statusLine, KEY_TABLE } from "./logic.js";
 
@@ -119,8 +118,8 @@ export default class CopyMode extends View {
 		run(action.command, action.args ?? {});
 	}
 
-	// A yank reaches the clipboard history too, so cmd-ctrl-y can paste it again later. The
-	// history module is the clip mod's; a missing one must never break a yank.
+	// A yank reaches the clipboard history too, so cmd-ctrl-y can paste it again later. A mod may
+	// not import another mod, so the text waits in shared state and clip merges it when it opens.
 	record(cx) {
 		cx.spawn(async (cx) => {
 			await this.tick(cx, COPY_DELAY);
@@ -128,14 +127,9 @@ export default class CopyMode extends View {
 				const copied = await exec("pbpaste");
 				const text = copied?.stdout ?? "";
 				if (!text.trim()) return;
-				const clip = await import("../clip/history.js").catch(() => null);
-				if (!clip?.record) return;
-				await clip.record(text, {
-					home: home(),
-					read: readTextFile,
-					write: writeTextFile,
-					ensureDir: (dir) => exec("mkdir", ["-p", dir]),
-				});
+				const pending = shared("clip.pending");
+				const list = Array.isArray(pending) ? pending : [];
+				setShared("clip.pending", [...list, text]);
 			} catch (e) {
 				console.error("copy-mode: clipboard history:", e?.message ?? e);
 			}

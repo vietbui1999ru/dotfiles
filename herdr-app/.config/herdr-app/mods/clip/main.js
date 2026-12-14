@@ -10,7 +10,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import {
-	props, run, closeOverlay, notify, theme, home, exec, readTextFile, writeTextFile, setShared,
+	props, run, closeOverlay, notify, theme, home, exec, readTextFile, writeTextFile, shared, setShared,
 } from "herdr";
 import { KEY_TABLE, LIMIT, add, deleteAt, filter as filterList, readList, rowText, stateDir, writeList } from "./history.js";
 
@@ -30,7 +30,7 @@ export default class Clip extends View {
 		this.load(cx);
 	}
 
-	// The stored history, plus whatever the clipboard holds now.
+	// The stored history, the clipboard now, and any texts copy-mode yanked since the last open.
 	load(cx) {
 		cx.spawn(async (cx) => {
 			const io = this.io();
@@ -48,15 +48,19 @@ export default class Clip extends View {
 			} catch (e) {
 				console.error("clip: reading the clipboard:", e?.message ?? e);
 			}
-			const next = add(stored, fresh, Date.now());
+			const yanked = pendingTexts();
+			const now = Date.now();
+			const next = yanked.reduce((list, text) => add(list, text, now), add(stored, fresh, now));
 			this.list = next;
 			if (next === stored) {
+				if (yanked.length) setShared("clip.pending", []);
 				cx.notify();
 				return;
 			}
 			try {
 				const { raw } = await readList(io);
 				await writeList(next, io, raw);
+				if (yanked.length) setShared("clip.pending", []);
 			} catch (e) {
 				console.error("clip: saving the history:", e?.message ?? e);
 			}
@@ -192,6 +196,13 @@ export default class Clip extends View {
 			.child(div().text_size(10).text_color(t.dim).truncate()
 				.child("j k move · enter paste · d delete · / filter · esc close"));
 	}
+}
+
+// The texts copy-mode yanked since the last open. A mod cannot import another mod's module, so
+// the yanks travel on shared state and are merged here, then cleared.
+function pendingTexts() {
+	const pending = shared("clip.pending");
+	return Array.isArray(pending) ? pending.filter((text) => typeof text === "string") : [];
 }
 
 // A copy's time as HH:MM, in the machine's own zone.
