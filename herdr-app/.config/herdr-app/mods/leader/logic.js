@@ -62,6 +62,7 @@ export const LEADER_MAP = {
   o: { key: "o", label: "Next agent", group: "Pi", command: "pi-fleet.next" },
   m: { key: "m", label: "Monitor", group: "Pi", command: "pi-fleet.monitor" },
   A: { key: "A", label: "Jump to attention", group: "Pi", command: "mod.open", args: { name: "attention" } },
+  d: { key: "d", label: "Clear finished runs", group: "Pi", command: "pi-fleet.clear" },
 
   g: { key: "g", label: "Herdr layout", group: "App", command: "layout.switch", args: { name: "herdr" } },
   G: { key: "G", label: "Next layout", group: "App", command: "layout.switch" },

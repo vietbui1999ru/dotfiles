@@ -78,6 +78,7 @@
     "cmd-ctrl-p": "pi-fleet.new",
     "cmd-ctrl-o": "pi-fleet.next",
     "cmd-ctrl-m": "pi-fleet.monitor",
+    "cmd-ctrl-backspace": "pi-fleet.clear",
     "cmd-ctrl-a": "mod.open:attention",
     "cmd-ctrl-l": {
       "command": "layout.switch",
