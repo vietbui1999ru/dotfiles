@@ -59,13 +59,15 @@ export default class Keymaps extends View {
 	}
 
 	onKey(event, cx) {
-		const key = event.key ?? "";
-		const mods = event.modifiers ?? {};
-		const action = keyAction(mods.shift && key.length === 1 ? `shift-${key}` : key, this.config?.keys);
+		// keystroke is the whole chord in the spelling keys.json uses, so ctrl-e, ctrl-r, ctrl-n,
+		// ctrl-p and shift-tab match the config as it is written.
+		const chord = event.keystroke ?? event.key ?? "";
+		const action = keyAction(chord, this.config?.keys);
 		if (action) { this.act(action, cx); return; }
 		// Anything else that types goes into the query.
+		const mods = event.modifiers ?? {};
 		if (mods.control || mods.platform || mods.alt) return;
-		this.type(key, cx);
+		this.type(event.key_char ?? event.key ?? "", cx);
 	}
 
 	act(action, cx) {
