@@ -22,6 +22,7 @@ import {
 	setAgentOrder,
 	props,
 	home,
+	appHome,
 	nextCommand,
 	exec,
 	hc,
@@ -83,6 +84,18 @@ function readChanged() {
 	}
 }
 
+// The mod's config: { "remoteWindows": false }. Read rather than imported, because the loader
+// compiles JSON as JavaScript. A missing or malformed file keeps the default: no remote windows.
+async function readRemoteWindows() {
+	try {
+		const raw = await readTextFile(`${appHome()}/mods/pi-fleet/config.json`);
+		if (!raw) return false;
+		return JSON.parse(raw)?.remoteWindows === true;
+	} catch {
+		return false;
+	}
+}
+
 // Pins the person set on a row whose terminal was offline, kept until it comes back.
 function readPins() {
 	try {
@@ -123,6 +136,7 @@ export default class PiFleet extends View {
 		if (props()?.sortMenu) return;
 		this.opened = [];
 		this.windowCount = 0;
+		this.remoteWindows = false;
 		this.rows = [];
 		this.agentList = [];
 		this.changed = readChanged();
@@ -138,6 +152,12 @@ export default class PiFleet extends View {
 		this.removeNote = undefined;
 		this.sync(cx);
 		cx.timer.every(2000, (cx) => this.sync(cx));
+		// The config decides whether a remote run opens a window here. The first sync runs before
+		// this read finishes, so it takes the safe default and the next tick uses the file.
+		cx.spawn(async (cx) => {
+			this.remoteWindows = await readRemoteWindows();
+			cx.notify();
+		});
 		cx.timer.every(30000, (cx) => cx.notify());
 		this.readReviews(cx);
 		cx.timer.every(60000, (cx) => this.readReviews(cx));
@@ -156,7 +176,7 @@ export default class PiFleet extends View {
 	sync(cx) {
 		this.rows = piRows(terminals());
 		const dismissed = shared("pi-fleet.dismissed") ?? [];
-		const plan = planSync({ rows: this.rows, opened: this.opened, dismissed });
+		const plan = planSync({ rows: this.rows, opened: this.opened, dismissed, remoteWindows: this.remoteWindows });
 		for (const address of plan.open) {
 			openOverlay(windowSpec(address, this.windowCount));
 			this.windowCount += 1;
