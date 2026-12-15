@@ -1,0 +1,54 @@
+#!/bin/bash
+# Print the root session handoff at session start, and keep a local history of it.
+#
+# The handoff file is $HOME/.local/state/harness/root/handoff.md (shared/workflow.md,
+# "Context"). The directory is outside every repository, so a dotfiles pull cannot
+# delete it. This script also keeps a local git repository in that directory with
+# no remote. Each run commits handoff.md and handoff-archive.md when they changed,
+# so an overwrite or a deletion can be undone with git.
+#
+# Why here: no agent-harness install on this machine reloads the handoff yet.
+# Claude's Bash sandbox cannot write to that directory. A SessionStart hook runs
+# outside the sandbox, so it creates the directory and makes the commits.
+#
+# Usage: handoff-show   (SessionStart hook; also safe to run by hand)
+# Exit: always 0.
+
+PATH="$PATH:/usr/bin:/bin"
+dir="$HOME/.local/state/harness/root"
+file="$dir/handoff.md"
+limit=8000
+print_max=9000
+
+mkdir -p -m 700 "$dir" 2>/dev/null
+
+snapshot() {
+	command -v git >/dev/null || return 0
+	local g=(git -C "$dir" -c user.name=handoff -c user.email=handoff@localhost -c commit.gpgsign=false)
+	[ -d "$dir/.git" ] || "${g[@]}" init -q || return 0
+	local f
+	for f in handoff.md handoff-archive.md; do
+		if [ -e "$dir/$f" ]; then "${g[@]}" add -- "$f"; else "${g[@]}" rm -q --cached --ignore-unmatch -- "$f"; fi
+	done
+	"${g[@]}" diff --cached --quiet || "${g[@]}" commit -q --no-verify -m "handoff snapshot $(date '+%F %T')"
+}
+snapshot >/dev/null 2>&1
+
+if [ ! -s "$file" ]; then
+	echo "handoff: no handoff at $file. Write one per shared/workflow.md (Context)."
+	exit 0
+fi
+
+chars=$(wc -m <"$file")
+echo "handoff: $file ($chars chars, history: git -C $dir log)"
+if [ "$chars" -gt "$limit" ]; then
+	echo "handoff: over $limit chars. Move old entries to $dir/handoff-archive.md."
+fi
+if [ "$chars" -gt "$print_max" ]; then
+	head -c 7000 "$file"
+	echo
+	echo "handoff: truncated at 7000 chars. Read the rest in $file."
+else
+	cat "$file"
+fi
+exit 0
