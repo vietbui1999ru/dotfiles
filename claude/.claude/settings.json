@@ -5,7 +5,7 @@
     "MAX_THINKING_TOKENS": "10000",
     "teammateMode": "in-process",
     "CLAUDE_CODE_PLUGIN_DIRS": "~/dotfiles/session-band-plugin",
-    "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "500000",
+    "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "350000",
     "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "70"
   },
   "permissions": {
@@ -278,6 +278,16 @@
             "type": "command",
             "command": "f=\"$HOME/dotfiles/scripts/sync-status\"; [ -x \"$f\" ] && \"$f\" || true",
             "timeout": 40
+          }
+        ]
+      },
+      {
+        "matcher": "^(startup|resume|clear|compact)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$HOME/dotfiles/scripts/handoff-show\"; [ -x \"$f\" ] && \"$f\" || true",
+            "timeout": 15
           }
         ]
       },

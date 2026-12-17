@@ -2,16 +2,16 @@ import { expect, test } from 'claude-code/testing'
 
 import { AUTO_CLEAR_TOKENS, COMPACT_CEILING_TOKENS, introText, readClearResult, shouldClear, shouldSkipCompact, type ClearCheck } from './auto-clear'
 
-const base: ClearCheck = { isTaskSession: false, turnReason: 'answer', tokens: 350_000, agentsBusy: false, draft: '', saveFailed: false }
+const base: ClearCheck = { isTaskSession: false, turnReason: 'answer', tokens: 262_500, agentsBusy: false, draft: '', saveFailed: false }
 
-test('the clear threshold is the 70% soft-stop threshold, 350K tokens', () => {
-  expect(AUTO_CLEAR_TOKENS).toBe(350_000)
+test('the clear threshold is the soft-stop threshold, 262.5K tokens', () => {
+  expect(AUTO_CLEAR_TOKENS).toBe(262_500)
   expect(COMPACT_CEILING_TOKENS).toBe(900_000)
 })
 
-test('shouldClear fires at 350,000 tokens and not at 349,999', () => {
-  expect(shouldClear({ ...base, tokens: 349_999 })).toBe(false)
-  expect(shouldClear({ ...base, tokens: 350_000 })).toBe(true)
+test('shouldClear fires at 262,500 tokens and not at 262,499', () => {
+  expect(shouldClear({ ...base, tokens: 262_499 })).toBe(false)
+  expect(shouldClear({ ...base, tokens: 262_500 })).toBe(true)
   expect(shouldClear({ ...base, tokens: undefined })).toBe(false)
 })
 

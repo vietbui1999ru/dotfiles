@@ -1,0 +1,69 @@
+#!/bin/bash
+# Print the root session handoff at session start, and keep a local history of it.
+#
+# The handoff file is $HOME/.local/state/harness/root/handoff.md (shared/workflow.md,
+# "Context"). The directory is outside every repository, so a dotfiles pull cannot
+# delete it. Each run also copies handoff.md and handoff-archive.md into
+# history/ when they changed, so an overwrite or a deletion can be undone.
+#
+# Why here: no agent-harness install on this machine reloads the handoff yet.
+# Claude's Bash sandbox cannot write to that directory. A SessionStart hook runs
+# outside the sandbox, so it creates the directory and makes the copies.
+#
+# Usage: handoff-show   (SessionStart hook; also safe to run by hand)
+# Exit: always 0.
+
+PATH="$PATH:/usr/bin:/bin"
+dir="$HOME/.local/state/harness/root"
+file="$dir/handoff.md"
+limit=8000
+print_max=9000
+
+mkdir -p -m 700 "$dir" 2>/dev/null
+
+# Copy each file to history/ when it differs from its newest copy. Plain copies, not
+# git: this hook runs outside the sandbox, and the Write tool can plant a git config
+# or .gitattributes here, which git would execute. Symlinks are refused, so a link
+# to a secret is never copied or printed.
+snapshot() {
+	local f newest
+	mkdir -p -m 700 "$dir/history" || return 0
+	[ -L "$dir/history" ] && return 0
+	for f in handoff.md handoff-archive.md; do
+		[ -f "$dir/$f" ] && [ ! -L "$dir/$f" ] || continue
+		newest=$(ls -1 "$dir/history" | grep -E "^${f%.md}-[0-9T-]+\.md$" | tail -n 1)
+		[ -n "$newest" ] && cmp -s "$dir/$f" "$dir/history/$newest" && continue
+		cp -- "$dir/$f" "$dir/history/${f%.md}-$(date '+%Y%m%dT%H%M%S').md"
+	done
+}
+
+for p in "$HOME/.local/state/harness" "$dir"; do
+	if [ -L "$p" ]; then
+		echo "handoff: $p is a symlink; refusing to read it."
+		exit 0
+	fi
+done
+snapshot >/dev/null 2>&1
+
+if [ -L "$file" ]; then
+	echo "handoff: $file is a symlink; refusing to print it."
+	exit 0
+fi
+if [ ! -s "$file" ]; then
+	echo "handoff: no handoff at $file. Write one per shared/workflow.md (Context)."
+	exit 0
+fi
+
+chars=$(wc -m <"$file")
+echo "handoff: $file ($chars chars, snapshots in $dir/history)"
+if [ "$chars" -gt "$limit" ]; then
+	echo "handoff: over $limit chars. Move old entries to $dir/handoff-archive.md."
+fi
+if [ "$chars" -gt "$print_max" ]; then
+	head -c 7000 "$file"
+	echo
+	echo "handoff: truncated at 7000 chars. Read the rest in $file."
+else
+	cat "$file"
+fi
+exit 0

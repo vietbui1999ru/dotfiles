@@ -4,7 +4,7 @@ Source of truth: `shared/workflow.md` in dotfiles. It records the current flow f
 
 ## Roles and models
 - User: files issues, reviews and merges every PR on GitHub, runs the host gates, tests results.
-- Root session: drafts specs and plans, dispatches workers, verifies results, integrates, opens PRs. It runs Sonnet for routine turns.
+- Root session: drafts specs and plans, dispatches workers, verifies results, integrates, opens PRs. It runs Opus for all turns (agent-harness D75).
 - Checkpoints: the root session runs each checkpoint as an Opus subagent with no conversation history. The checkpoints are the spec critic and the verification before the PR.
 - Critic: reads the spec draft. It accepts the draft, sends it back with findings, or asks for one review round.
 - Review round: other models review the draft. Use it only for tools with missing or stale documentation, and for security checks inside the blast radius of the change.
