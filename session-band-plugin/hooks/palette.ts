@@ -12,7 +12,7 @@ export const PALETTE = {
 
 export type Tone = keyof typeof PALETTE
 
-// Context warns early: red is the 70% line where the threshold guard asks for a save and clear.
+// Context warns early: red from 70% of the 350K cap (245K), before the 75% wrap-up line (262.5K).
 export const ctxTone = (pct: number): Tone =>
   pct >= 70 ? 'red' : pct >= 40 ? 'orange' : 'green'
 

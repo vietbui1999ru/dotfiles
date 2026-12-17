@@ -57,20 +57,20 @@ const setup = (on: On, source: UsageSource) => {
   on('tool.call', () => ({ result: 'ok', text: 'ok' }))
 }
 
-test('denies Agent at 350000 tokens and allows it at 349999', async ($, on) => {
-  const source = { tokens: 350_000 }
+test('denies Agent at 262500 tokens and allows it at 262499', async ($, on) => {
+  const source = { tokens: 262_500 }
   setup(on, source)
 
   const blocked = await $.tool.call({ tool: 'Agent', prompt: 'delegate this' } as never)
   expect(blocked.deny).toContain('CONTEXT THRESHOLD')
 
-  source.tokens = 349_999
+  source.tokens = 262_499
   const allowed = await $.tool.call({ tool: 'Agent', prompt: 'delegate this' } as never)
   expect('deny' in allowed).toBe(false)
 })
 
 test('adds the long then short soft-stop directives only after an auto-clear save failed', async ($, on) => {
-  setup(on, { tokens: 350_000 })
+  setup(on, { tokens: 262_500 })
   on('session.root', () => ({ value: '/work' }))
   on('fs.read', () => { throw new Error('ENOENT') })
   on('agent.list', () => ({ value: [] }))
@@ -87,28 +87,53 @@ test('adds the long then short soft-stop directives only after an auto-clear sav
   const second = await $.tool.call({ tool: 'Read', file_path: '/work/README.md' })
 
   expect(first.context?.join('\n')).toContain('Last tool completed')
-  expect(second.context?.join('\n')).toContain('still 70%+')
+  expect(second.context?.join('\n')).toContain('still 262.5K+')
 })
 
 test('does not add a soft-stop directive to a save-critical write', async ($, on) => {
-  setup(on, { tokens: 350_000 })
+  setup(on, { tokens: 262_500 })
 
   const result = await $.tool.call({ tool: 'Write', file_path: '/work/.claude/session-state.md', content: 'saved' })
 
   expect(result.context).toBeUndefined()
 })
 
-test('draws whole ctx percentages of the 500K cap with green, yellow, and red threshold colours', async ($, on) => {
-  const source = { tokens: 195_000 }
+test('draws whole ctx percentages of the 350K cap with green, yellow, and red threshold colours', async ($, on) => {
+  const source = { tokens: 136_500 }
   setup(on, source)
   await $.session.start(START)
 
   for (const [percent, color] of [[39, '#a9b665'], [40, '#e78a4e'], [70, '#d75f5f']] as const) {
-    source.tokens = percent * 5_000
-    await $.session.measure({ context: { window: 1_000_000, tokens: percent * 5_000, percent: percent / 2 }, rateLimits: [], changed: ['context'] })
+    source.tokens = percent * 3_500
+    await $.session.measure({ context: { window: 1_000_000, tokens: percent * 3_500, percent: percent / 2 }, rateLimits: [], changed: ['context'] })
 
     const ctx = textElements(await $.ui.render(BAND))
       .find(element => element.color !== undefined && element.text === ctxBar(percent))
     expect(ctx?.color).toBe(color)
   }
+})
+
+test('the main session gets the handoff nudge once past 200000 tokens, again only after it drops below', async ($, on) => {
+  const source = { tokens: 200_000 }
+  setup(on, source)
+  on('session.root', () => ({ value: '/work' }))
+
+  const first = await $.tool.call({ tool: 'Read', file_path: '/work/README.md' })
+  const again = await $.tool.call({ tool: 'Read', file_path: '/work/README.md' })
+  expect(first.context?.join('\n')).toContain('CONTEXT HANDOFF')
+  expect(again.context).toBeUndefined()
+
+  source.tokens = 199_999
+  await $.tool.call({ tool: 'Read', file_path: '/work/README.md' })
+  source.tokens = 210_000
+  const later = await $.tool.call({ tool: 'Read', file_path: '/work/README.md' })
+  expect(later.context?.join('\n')).toContain('CONTEXT HANDOFF')
+})
+
+test('a subagent tool call never gets the handoff nudge', async ($, on) => {
+  setup(on, { tokens: 200_000 })
+  on('session.root', () => ({ value: '/work' }))
+
+  const result = await $.tool.call({ tool: 'Read', file_path: '/work/README.md', agentId: 'a1' } as never)
+  expect(result.context).toBeUndefined()
 })

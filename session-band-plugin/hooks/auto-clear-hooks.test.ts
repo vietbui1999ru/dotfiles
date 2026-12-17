@@ -6,7 +6,7 @@ const CANCELLED = 'Clear cancelled: nothing was saved.'
 const AUTO = { trigger: 'auto', messages: [{ role: 'user', text: 'hello', toolUses: [] }] } as never
 
 const setup = (on: On, over: { tokens?: number; clearText?: string } = {}) => {
-  const world = { tokens: 350_000, clearText: 'Session saved: /work/.agents/sessions/x.md', calls: [] as string[], prompts: [] as string[], toasts: [] as string[], ...over }
+  const world = { tokens: 262_500, clearText: 'Session saved: /work/.agents/sessions/x.md', calls: [] as string[], prompts: [] as string[], toasts: [] as string[], ...over }
 
   mock.clock(on, { now: 1_000_000 })
   mock.env(on, { HOME: '/Users/test' })
@@ -34,9 +34,9 @@ test('over the threshold the clear runs after the turn ends and the intro names 
 })
 
 test('under the threshold or after an aborted turn nothing is cleared', async ($, on) => {
-  const world = setup(on, { tokens: 349_999 })
+  const world = setup(on, { tokens: 262_499 })
   await $.turn.complete(TURN)
-  world.tokens = 350_000
+  world.tokens = 262_500
   await $.turn.complete({ ...TURN, reason: 'aborted', isAborted: true })
   expect(world.calls).not.toContain('clear')
   expect(world.prompts).toEqual([])

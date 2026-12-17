@@ -31,14 +31,16 @@ import { toSnapshot, type GitFacts } from './git'
 import { toRepoInfo, type RepoInfo } from './repo'
 import { drawnPath, heartbeatBody, heartbeatPath, HEARTBEAT_INTERVAL_MS } from './heartbeat'
 import { openForSession, parseAlerts } from './mistake-alerts'
-import { capPercent, guardAgent, softStop, type SoftStopCheck } from './threshold'
+import { capPercent, guardAgent, handoffNudge, softStop, type SoftStopCheck } from './threshold'
+import { HANDOFF_START } from './messages'
 
 const usage = atom({ plugin: 'session-band', key: 'usage' } as const, {})
 const tick = atom({ plugin: 'session-band', key: 'tick' } as const, 0)
 const git = atom({ plugin: 'session-band', key: 'git' } as const, null)
 const outputStyle = atom({ plugin: 'session-band', key: 'outputStyle' } as const, null)
 const isNotified = atom({ plugin: 'session-band', key: 'isNotified' } as const, false)
-const handoff = atom({ plugin: 'session-band', key: 'handoff' } as const, { tasks: [] as TrackedTask[], available: true })
+const isHandoffNudged = atom({ plugin: 'session-band', key: 'isHandoffNudged' } as const, false)
+const handoff =atom({ plugin: 'session-band', key: 'handoff' } as const, { tasks: [] as TrackedTask[], available: true })
 const progress = atom({ plugin: 'session-band', key: 'progress' } as const, {} as Record<number, PiProgress>)
 
 const asWhole = (percent: number | undefined) => (percent === undefined ? undefined : whole(percent))
@@ -257,6 +259,15 @@ export const register: Register = on => {
     if ('deny' in r) return r
 
     return (async () => {
+      // The root handoff belongs to the main session; subagents never get the nudge.
+      if (e.agentId === undefined) {
+        const nudge = handoffNudge(context.tokens, await read($, isHandoffNudged))
+        if (nudge === 'reset') await update($, isHandoffNudged, () => false)
+        if (nudge === 'notify') {
+          await update($, isHandoffNudged, () => true)
+          return { ...r, context: [...(r.context ?? []), HANDOFF_START] }
+        }
+      }
       const { statePath } = await resolveRepo($)
       const lastSavedMs = statePath
         ? await $.fs.stat(statePath).then(stat => stat.mtimeMs).catch(() => undefined)

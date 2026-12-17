@@ -1,15 +1,28 @@
 import { DENY_AGENT, firstCrossing, stillOver } from './messages'
 
-// Sessions are capped at 500K tokens (CLAUDE_CODE_AUTO_COMPACT_WINDOW), not the
-// 1M model window, so the guard measures tokens: 70% of the cap is 350K.
-export const CAP_TOKENS = 500_000
-export const THRESHOLD_TOKENS = 350_000
+// Sessions are capped at 350K tokens (CLAUDE_CODE_AUTO_COMPACT_WINDOW), not the
+// 1M model window, so the guard measures tokens. At 200K the main session starts
+// the root handoff. At 262.5K (75% of the cap) it wraps up: Agent spawns are
+// refused, the soft stop fires and auto-clear runs at the end of the turn.
+export const CAP_TOKENS = 350_000
+export const HANDOFF_TOKENS = 200_000
+export const THRESHOLD_TOKENS = 262_500
 export const SAVE_DEBOUNCE_MS = 5 * 60 * 1000
 
-const SAVE_PATHS = ['session-state.md', '.state.md', 'agents/claimed/', 'memory/', 'MEMORY.md', 'log.md']
+// shared/workflow.md, "Context"; scripts/handoff-show prints it at session start.
+const HANDOFF_FILES = ['harness/root/handoff.md', 'harness/root/handoff-archive.md']
+const SAVE_PATHS = ['session-state.md', '.state.md', 'agents/claimed/', 'memory/', 'MEMORY.md', 'log.md', ...HANDOFF_FILES]
 const SAVE_COMMANDS = ['session-state.md', 'agents/claimed/', '.state.md']
 
-// Percent of the 500K cap; above 100 only if compaction has not run yet.
+// 'notify' once per crossing of HANDOFF_TOKENS; the soft stop owns THRESHOLD_TOKENS and above.
+export type HandoffNudge = 'pass' | 'reset' | 'notify'
+export const handoffNudge = (tokens: number | undefined, isNudged: boolean): HandoffNudge => {
+  if (tokens === undefined) return 'pass'
+  if (tokens < HANDOFF_TOKENS) return 'reset'
+  return isNudged || tokens >= THRESHOLD_TOKENS ? 'pass' : 'notify'
+}
+
+// Percent of the 350K cap; above 100 only if compaction has not run yet.
 export const capPercent = (tokens: number | undefined): number | undefined =>
   tokens === undefined ? undefined : (tokens / CAP_TOKENS) * 100
 
