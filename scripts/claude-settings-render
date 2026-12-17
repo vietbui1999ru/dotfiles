@@ -11,6 +11,9 @@ Not stowed, so the Mac keeps its stow link and sees no change. Usage:
     claude-settings-render           # write the rendered file
     claude-settings-render --check   # report whether the live file is stale
     claude-settings-render --force   # overwrite a hand-edited file (keeps .prev)
+    claude-settings-render --layers [FILE]
+                                     # merge the layers of FILE (default
+                                     # ~/.config/claude-settings/layers.json)
 """
 import argparse
 import copy
@@ -27,6 +30,8 @@ MAC_HOME = "/Users/vietquocbui/"
 DOTFILES = Path.home() / "dotfiles"
 ADD_ALLOW = ["~/.cache/uv", "~/.claude/plans"]
 ADD_DENY = ["~/.config/pi-sandbox"]
+DEFAULT_LAYERS = Path.home() / ".config/claude-settings/layers.json"
+REDACTED = "[live_env]"
 
 
 def fail(msg):
@@ -55,12 +60,16 @@ def substitute(node, home):
     return node
 
 
-def render(source, home):
-    data = substitute(copy.deepcopy(source), home)
+def add_paths(data):
     fs = data.setdefault("sandbox", {}).setdefault("filesystem", {})
     for key, extra in (("allowWrite", ADD_ALLOW), ("denyWrite", ADD_DENY)):
         items = fs.setdefault(key, [])
         items.extend(p for p in extra if p not in items)
+    return data
+
+
+def render(source, home):
+    data = add_paths(substitute(copy.deepcopy(source), home))
     text = json.dumps(data, indent=2) + "\n"
     check_rendered(text, data, home)
     return text
@@ -82,6 +91,323 @@ def check_rendered(text, data, home):
         fail("render check failed: " + "; ".join(failed))
 
 
+# ---------------------------------------------------------------- layers mode
+
+def esc(token):
+    return token.replace("~", "~0").replace("/", "~1")
+
+
+def is_str_list(value):
+    return isinstance(value, list) and all(isinstance(item, str) for item in value)
+
+
+def expand(text, home):
+    return Path(home + text[1:]) if text.startswith("~") else Path(text)
+
+
+def read_layer_file(path):
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+    except FileNotFoundError:
+        fail(f"layer file not found: {path}")
+    except (OSError, UnicodeDecodeError):
+        fail(f"layer file is not readable UTF-8 text: {path}")
+    try:
+        return json.loads(text, object_pairs_hook=duplicate_key_hook(str(path)))
+    except json.JSONDecodeError as exc:
+        fail(f"layer file does not parse: line {exc.lineno} column {exc.colno}")
+    except RecursionError:
+        fail("layer file does not parse: nesting too deep")
+
+
+def validate_layers(data):
+    if not isinstance(data, dict):
+        fail("layer file top level is not an object")
+    version = data.get("version")
+    if type(version) is not int or version != 1:
+        fail("layer file version must be 1")
+    layers = data.get("layers")
+    if not isinstance(layers, list):
+        fail("layer file layers is not a list")
+    names = set()
+    for index, entry in enumerate(layers, start=1):
+        if not isinstance(entry, dict):
+            fail(f"layer entry {index} is not an object")
+        name = entry.get("name")
+        if not isinstance(name, str):
+            fail(f"layer entry {index} has no string name")
+        if name in names:
+            fail(f'duplicate layer name "{name}"')
+        names.add(name)
+        has_path, has_live = "path" in entry, "live_env" in entry
+        if has_path == has_live:
+            fail(f'layer "{name}" needs exactly one of path or live_env')
+        if has_path and not isinstance(entry["path"], str):
+            fail(f'layer "{name}" path is not a string')
+        if has_live:
+            live = entry["live_env"]
+            if (not isinstance(live, dict) or not isinstance(live.get("marker"), str)
+                    or not is_str_list(live.get("keys"))):
+                fail(f'layer "{name}" live_env needs a string marker and a list of string keys')
+    return layers
+
+
+def read_fragment(path, name):
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        fail(f'layer "{name}" file is not readable UTF-8 text')
+    try:
+        data = json.loads(text, object_pairs_hook=duplicate_key_hook(f'layer "{name}"'))
+    except json.JSONDecodeError as exc:
+        fail(f'layer "{name}" does not parse: line {exc.lineno} column {exc.colno}')
+    except RecursionError:
+        fail(f'layer "{name}" does not parse: nesting too deep')
+    if not isinstance(data, dict):
+        fail(f'layer "{name}" top level is not an object')
+    return data
+
+
+def no_duplicate_keys(pairs):
+    keys = [key for key, _ in pairs]
+    if len(set(keys)) != len(keys):
+        raise ValueError("duplicate key")
+    return dict(pairs)
+
+
+def read_live(target):
+    """Return (text, data) for the target, or (None, None) when it is absent."""
+    if not target.exists():
+        return None, None
+    if not target.is_file():
+        fail("target is not a regular file")
+    try:
+        text = target.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        fail("target is not readable UTF-8 text")
+    try:
+        data = json.loads(text, object_pairs_hook=no_duplicate_keys)
+    except json.JSONDecodeError as exc:
+        fail(f"target does not parse: line {exc.lineno} column {exc.colno}")
+    except ValueError:
+        fail("target has a duplicate key")
+    except RecursionError:
+        fail("target does not parse: nesting too deep")
+    if not isinstance(data, dict):
+        fail("target top level is not an object")
+    if "env" in data and not isinstance(data["env"], dict):
+        fail('target "env" is not an object')
+    return text, data
+
+
+def kind_of(value):
+    if isinstance(value, dict):
+        return "object"
+    if isinstance(value, list):
+        return "list"
+    return "scalar"
+
+
+def same(a, b):
+    return json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True)
+
+
+def is_hook_event(ptr):
+    parts = ptr.split("/")
+    return len(parts) == 3 and parts[1] == "hooks"
+
+
+def join_dirs(entries, ptr, lost, top_name):
+    parts, seen = [], set()
+    for name, value in entries:
+        if not isinstance(value, str):
+            lost.append({"key": ptr, "layer": name, "winner": top_name})
+            continue
+        for entry in value.split(":"):
+            if not entry:
+                continue
+            norm = os.path.expanduser(entry)
+            if norm in seen:
+                continue
+            seen.add(norm)
+            parts.append(entry)
+    return ":".join(parts)
+
+
+def union_items(entries, ptr, lost, top_name):
+    out, seen = [], set()
+    for name, value in entries:
+        if not isinstance(value, list):
+            lost.append({"key": ptr, "layer": name, "winner": top_name})
+            continue
+        for item in value:
+            tag = json.dumps(item, sort_keys=True)
+            if tag not in seen:
+                seen.add(tag)
+                out.append(item)
+    return out
+
+
+def concat_items(entries, ptr, lost, top_name):
+    out = []
+    for name, value in entries:
+        if isinstance(value, list):
+            out.extend(value)
+        else:
+            lost.append({"key": ptr, "layer": name, "winner": top_name})
+    return out
+
+
+def combine(entries, ptr, lost):
+    """Merge the (name, value) pairs of one key, highest rank first; record lost values."""
+    top_name, top = entries[0]
+
+    def conflict(name):
+        lost.append({"key": ptr, "layer": name, "winner": top_name})
+
+    if isinstance(top, dict):
+        objects = []
+        for index, (name, value) in enumerate(entries):
+            if not isinstance(value, dict):
+                for rest_name, _ in entries[index:]:
+                    conflict(rest_name)
+                break
+            objects.append((name, value))
+        keys = []
+        for _, obj in objects:
+            keys.extend(k for k in obj if k not in keys)
+        return {key: combine([(name, obj[key]) for name, obj in objects if key in obj],
+                             f"{ptr}/{esc(key)}", lost)
+                for key in keys}
+
+    if ptr == "/env/CLAUDE_CODE_PLUGIN_DIRS" and isinstance(top, str):
+        return join_dirs(entries, ptr, lost, top_name)
+    if isinstance(top, list) and ptr in ("/permissions/allow", "/permissions/deny"):
+        return union_items(entries, ptr, lost, top_name)
+    if isinstance(top, list) and is_hook_event(ptr):
+        return concat_items(entries, ptr, lost, top_name)
+
+    if isinstance(top, list):
+        for name, value in entries[1:]:
+            if not isinstance(value, list) or not same(value, top):
+                conflict(name)
+        return top
+
+    for name, value in entries[1:]:
+        if kind_of(value) != "scalar" or not same(value, top):
+            conflict(name)
+    return top
+
+
+def merge(entries):
+    """Fold (name, data) pairs, highest rank first, into (data, lost)."""
+    lost = []
+    if not entries:
+        return {}, lost
+    data = combine(entries, "", lost)
+    lost.sort(key=lambda e: (e["key"], e["layer"]))
+    return data, lost
+
+
+def canonical_hash(data, kit_keys):
+    doc = copy.deepcopy(data)
+    env = doc.get("env")
+    if isinstance(env, dict):
+        for key in kit_keys:
+            env.pop(key, None)
+        if not env:
+            del doc["env"]
+    text = json.dumps(doc, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def redact(data, kit_keys):
+    out = copy.deepcopy(data)
+    env = out.get("env")
+    if isinstance(env, dict):
+        for key in kit_keys:
+            if key in env:
+                env[key] = REDACTED
+    return out
+
+
+def write_state_and_provenance(state, target, digest, layers, lost):
+    state.parent.mkdir(parents=True, exist_ok=True)
+    os.chmod(state.parent, 0o700)
+    state.write_text(digest + "\n")
+    doc = {"version": 1, "target": os.path.abspath(target), "sha256": digest,
+           "layers": layers, "lost": lost}
+    (state.parent / "provenance.json").write_text(json.dumps(doc, indent=2) + "\n")
+
+
+def render_layers(args, target, state):
+    home = str(Path.home())
+    entries = validate_layers(read_layer_file(args.layers))
+    live_text, live = read_live(target)
+    live_env = live.get("env") if live is not None else None
+    kit_keys = sorted({k for e in entries if "live_env" in e for k in e["live_env"]["keys"]})
+
+    present, layer_info = [], []
+    for entry in entries:
+        name = entry["name"]
+        if "path" in entry:
+            path = expand(entry["path"], home)
+            is_present = path.exists()
+            if is_present:
+                present.append((name, substitute(read_fragment(path, name), home)))
+            layer_info.append({"name": name, "path": os.path.abspath(path), "present": is_present})
+        else:
+            marker = entry["live_env"]["marker"]
+            is_present = isinstance(live_env, dict) and marker in live_env
+            if is_present:
+                kit = {k: live_env[k] for k in entry["live_env"]["keys"] if k in live_env}
+                present.append((name, {"env": kit}))
+            layer_info.append({"name": name, "present": is_present})
+
+    merged, lost = merge(present)
+    data = add_paths(merged)
+    text = json.dumps(data, indent=2) + "\n"
+    check_rendered(text, data, home)
+    digest = canonical_hash(data, kit_keys)
+
+    is_link = target.is_symlink()
+    if args.check:
+        if is_link or live_text != text:
+            print(f"claude-settings: {target} is stale or hand-edited; "
+                  "run ~/dotfiles/scripts/claude-settings-render")
+        return
+
+    prov_path = state.parent / "provenance.json"
+    if not is_link and live_text == text:
+        if not prov_path.exists():
+            write_state_and_provenance(state, target, digest, layer_info, lost)
+        return
+
+    if target.is_file() and not is_link:
+        recorded = state.read_text().strip() if state.exists() else None
+        if recorded != canonical_hash(live, kit_keys):
+            redacted_live = json.dumps(redact(live, kit_keys), indent=2) + "\n"
+            redacted_new = json.dumps(redact(data, kit_keys), indent=2) + "\n"
+            if not args.force:
+                sys.stdout.writelines(difflib.unified_diff(
+                    redacted_live.splitlines(keepends=True),
+                    redacted_new.splitlines(keepends=True),
+                    fromfile=f"{target} (live)", tofile=f"{target} (rendered)"))
+                fail("live file was hand-edited; rerun with --force to overwrite (keeps .prev)")
+            target.with_name(target.name + ".prev").write_text(redacted_live)
+
+    if is_link:
+        target.unlink()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=".settings-", suffix=".tmp")
+    with os.fdopen(fd, "w") as f:
+        f.write(text)
+    os.replace(tmp, target)
+
+    write_state_and_provenance(state, target, digest, layer_info, lost)
+    print(f"wrote {target}")
+
+
 def main():
     home = str(Path.home())
     ap = argparse.ArgumentParser()
@@ -90,6 +416,7 @@ def main():
     ap.add_argument("--state", default=str(Path.home() / ".local/state/claude-settings/rendered.sha256"))
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--force", action="store_true")
+    ap.add_argument("--layers", nargs="?", const=str(DEFAULT_LAYERS), default=None)
     args = ap.parse_args()
 
     system = os.environ.get("CLAUDE_SETTINGS_RENDER_OS", platform.system())
@@ -102,6 +429,10 @@ def main():
     repo = DOTFILES.resolve()
     if parent == repo or repo in parent.parents:
         fail(f"target folder {parent} is inside the dotfiles repo; refusing")
+
+    if args.layers is not None:
+        render_layers(args, target, state)
+        return
 
     text = render(
         json.loads(Path(args.source).read_text(), object_pairs_hook=duplicate_key_hook(args.source)),
