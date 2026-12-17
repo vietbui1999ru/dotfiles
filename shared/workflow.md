@@ -73,6 +73,6 @@ Claude Code guards a session that entered a worktree through `EnterWorktree`, `i
 - Only the user edits network and allowlist files.
 
 ## Context
-- One root session handles all issues. The handoff file is `$HOME/.local/state/harness/root/handoff.md`.
-- Update the handoff after each landed issue. Also update it when the context reaches 100k tokens or 60% of the model window, whichever is lower. Then ask the user to type `/clear`. A SessionStart hook reloads the handoff.
-- Keep the handoff at 8,000 characters or less. Move old entries to `handoff-archive.md` in the same directory. The SessionStart hook shows only a 2,000 character preview of output over 10,000 characters.
+- One root session handles all issues. The handoff is a session note in `<repo>/.agents/sessions/`. Write it with `agent-session save --harness cc --kind session`, and find the folder with `agent-session path`.
+- Update the handoff after each landed issue. Also update it when the context reaches 100k tokens or 60% of the model window, whichever is lower. Then ask the user to type `/clear`. The /clear plugin hook or the SessionStart hook reloads the newest `status: active` note.
+- Keep the handoff at 8,000 characters or less. Each save is a new file, so older notes are the archive. The SessionStart hook shows only a 2,000 character preview of output over 10,000 characters.
