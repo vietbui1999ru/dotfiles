@@ -8,7 +8,7 @@ Trigger: a cleared/new session, or the user says "continue", "pick up", "previou
 
 Before any other check, look for saved context from the previous session:
 1. Job tmp: `$CLAUDE_JOB_DIR/tmp` (`~/.claude/jobs/<job>/tmp`). Read plan files and prompt files named in the last saved state.
-2. Session notes: `.agents/sessions/` in the repo. Read the newest `status: active` note, and its `Next Session Should` list.
+2. Session notes: the per-user inbox that `agent-session path` prints, run in the repo. The inbox is outside the repo. Read the newest `status: active` note, and its `Next Session Should` list.
 
 Then tell the user what was found (goal, done, next step) and confirm the direction before acting. Skip only when the user says "start fresh" or "ignore session state".
 

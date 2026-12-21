@@ -8,9 +8,18 @@ import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest import mock
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "agent-session"
+
+
+def expected_inbox(repo, base):
+    # Same rule as agent-session sessions_dir(): <base>/<basename>-<sha256(path)[:8]>.
+    import hashlib
+    resolved = Path(repo).resolve()
+    digest = hashlib.sha256(str(resolved).encode()).hexdigest()[:8]
+    return Path(base) / f"{resolved.name}-{digest}"
 
 
 def run(*args, cwd=None, input=None, env=None):
@@ -23,7 +32,12 @@ def run(*args, cwd=None, input=None, env=None):
 class AgentSessionHandoffTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="agent session ")
+        self.addCleanup(self.temp.cleanup)
         self.base = Path(self.temp.name)
+        # Subprocesses inherit this, so agent-session never writes to the real home.
+        patcher = mock.patch.dict(os.environ, {"AGENT_SESSIONS_HOME": str(self.base / "inbox")})
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.repo = self.base / "repo with spaces"
         self.repo.mkdir()
         subprocess.run(["git", "init", "-b", "main", str(self.repo)], check=True,
@@ -37,10 +51,7 @@ class AgentSessionHandoffTests(unittest.TestCase):
         self.feature = self.base / "feature checkout"
         subprocess.run(["git", "-C", str(self.repo), "worktree", "add", "-b", "feat/example",
                         str(self.feature)], check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        self.inbox = self.repo / ".agents" / "sessions"
-
-    def tearDown(self):
-        self.temp.cleanup()
+        self.inbox = expected_inbox(self.repo, self.base / "inbox")
 
     def index(self):
         return json.loads((self.inbox / "index.json").read_text())

@@ -6,8 +6,17 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SCRIPT = Path(__file__).resolve().parents[1] / "agent-project"
+
+
+def expected_inbox(repo, base):
+    # Same rule as agent-session sessions_dir(): <base>/<basename>-<sha256(path)[:8]>.
+    import hashlib
+    resolved = Path(repo).resolve()
+    digest = hashlib.sha256(str(resolved).encode()).hexdigest()[:8]
+    return Path(base) / f"{resolved.name}-{digest}"
 
 
 class AgentProject(unittest.TestCase):
@@ -16,6 +25,9 @@ class AgentProject(unittest.TestCase):
         self.base = Path(self.tmp.name)
         self.main = self.base / "main"
         self.main.mkdir()
+        patcher = mock.patch.dict(os.environ, {"AGENT_SESSIONS_HOME": str(self.base / "inbox")})
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.git(self.main, "init", "-q")
         self.git(self.main, "config", "user.email", "test@example.invalid")
         self.git(self.main, "config", "user.name", "Fixture")
@@ -31,6 +43,9 @@ class AgentProject(unittest.TestCase):
 
     def tearDown(self):
         self.tmp.cleanup()
+
+    def session_index(self):
+        return expected_inbox(self.main, self.base / "inbox") / "index.json"
 
     def git(self, cwd, *args):
         return subprocess.run(["git", "-C", str(cwd), *args], check=True, capture_output=True, text=True)
@@ -53,7 +68,7 @@ class AgentProject(unittest.TestCase):
         pending = self.wt / ".pi/agent-review/pending"
         pending.mkdir(parents=True)
         (pending / "review-1.json").write_text('{"id":"review-1"}')
-        index = self.main / ".agents/sessions/index.json"
+        index = self.session_index()
         index.parent.mkdir(parents=True)
         index.write_text('{"sessions": []}')
         out = self.cli("view", self.wt, "--task", "alpha")
@@ -94,7 +109,7 @@ class AgentProject(unittest.TestCase):
         self.assertIn("missing", body.lower())
 
     def test_view_filters_legacy_index_and_reports_pending_missing(self):
-        index = self.main / ".agents/sessions/index.json"
+        index = self.session_index()
         index.parent.mkdir(parents=True)
         index.write_text(json.dumps({"sessions": [
             {"task": "alpha", "branch": "feat/example", "worktree": str(self.wt.resolve())},

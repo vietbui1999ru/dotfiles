@@ -15,6 +15,22 @@ from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
 
 
+def session_index_path(main):
+    # Must match agent-session sessions_dir(): same env precedence and repo-id rule.
+    # Keep both copies in sync. This script does not import agent-session.
+    override = os.environ.get("AGENT_SESSIONS_HOME")
+    xdg = os.environ.get("XDG_STATE_HOME")
+    if override:
+        base = Path(override).expanduser()
+    elif xdg:
+        base = Path(xdg).expanduser() / "agent-sessions"
+    else:
+        base = Path.home() / ".local" / "state" / "agent-sessions"
+    resolved = main.resolve()
+    digest = hashlib.sha256(str(resolved).encode()).hexdigest()[:8]
+    return base / f"{resolved.name}-{digest}" / "index.json"
+
+
 def fail(message):
     print(f"agent-project: {message}", file=sys.stderr)
     raise SystemExit(1)
@@ -128,7 +144,7 @@ def cmd_view(args):
     else:
         reviews = sorted(p.name for p in pending.glob("*.json"))
         review_state = ", ".join(reviews) if reviews else "present; no records"
-    index = main / ".agents/sessions/index.json"
+    index = session_index_path(main)
     index_state = "missing"
     session_state = "unknown"
     if index.is_file():

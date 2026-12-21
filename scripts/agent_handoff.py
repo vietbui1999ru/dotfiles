@@ -124,8 +124,9 @@ def register_commands(sub, api):
         if not args.owner_released:
             api.die("stop the previous writer, then attest --owner-released; unknown interactive ownership is not checked by Git locks")
         token = secrets.token_urlsafe(24)
-        if not path.parent.resolve().is_relative_to(ctx["repo_root"]):
-            api.die("claim directory escapes repository")
+        # Claims live in the per-user inbox, so confine them to that inbox.
+        if not path.parent.resolve().is_relative_to(api.sessions_dir(ctx["repo_root"]).resolve()):
+            api.die("claim directory escapes session inbox")
         path.parent.mkdir(parents=True, exist_ok=True)
         try:
             with path.open("x") as stream:
