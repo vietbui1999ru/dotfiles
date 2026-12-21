@@ -139,5 +139,6 @@ local rules = {
     { "com.microsoft.Word", "tile", "1" },
 }
 for _, r in rules do
-    wm.rule({ id = "dotfiles." .. r[1], bundleId = r[1], layout = r[2], assignToWorkspace = r[3] })
+    -- No id: OmniWM accepts only UUID ids, and the id is optional.
+    wm.rule({ bundleId = r[1], layout = r[2], assignToWorkspace = r[3] })
 end
