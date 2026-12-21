@@ -1,7 +1,7 @@
 --!nonstrict
 -- OmniWM script config. Ported from aerospace/.aerospace.toml.
 -- OmniWM reloads this file on save. Chords here override colliding
--- shortcuts in settings.luau. "Hyper" = Control+Option+Shift+Command.
+-- shortcuts in settings.luau. Option is the main modifier, as in AeroSpace.
 local wm = omniwm
 local cmd = wm.cmd
 local key = wm.keymap.set
@@ -33,20 +33,20 @@ local function sendToWorkspace(id: string, follow: boolean)
 end
 
 for k, id in ws do
-    key("Hyper+" .. k, focusWorkspace(id))
+    key("Option+" .. k, focusWorkspace(id))
     key("Option+Shift+" .. k, sendToWorkspace(id, k == "T"))
 end
 
 -- Focus and move windows (vim keys).
 for k, dir in { H = "left", J = "down", K = "up", L = "right" } do
-    key("Hyper+" .. k, cmd.focus(dir))
+    key("Option+" .. k, cmd.focus(dir))
     key("Option+Shift+" .. k, cmd.move(dir))
 end
 
 -- Workspace cycling and back-and-forth.
-key("Hyper+Tab", cmd.switchWorkspace("back-and-forth"))
-key("Hyper+Left Bracket", cmd.switchWorkspace("prev"))
-key("Hyper+Right Bracket", cmd.switchWorkspace("next"))
+key("Option+Tab", cmd.switchWorkspace("back-and-forth"))
+key("Option+Left Bracket", cmd.switchWorkspace("prev"))
+key("Option+Right Bracket", cmd.switchWorkspace("next"))
 key("Option+Shift+Left Bracket", function(_ctx)
     wm.dispatch(cmd.moveToWorkspace("up"))
     wm.dispatch(cmd.switchWorkspace("prev"))
@@ -67,12 +67,12 @@ key("Option+Shift+Tab", function(ctx)
 end)
 
 -- Layout and size.
-key("Hyper+Minus", cmd.resizeFocused("shrink"))
-key("Hyper+Equal", cmd.resizeFocused("grow"))
-key("Hyper+Slash", cmd.toggleSplit())
-key("Hyper+Comma", cmd.toggleWorkspaceLayout())
+key("Option+Minus", cmd.resizeFocused("shrink"))
+key("Option+Equal", cmd.resizeFocused("grow"))
+key("Option+Slash", cmd.toggleSplit())
+key("Option+Comma", cmd.toggleWorkspaceLayout())
 key("Command+Shift+F", cmd.toggleFullscreen())
-key("Hyper+Space", cmd.toggleOverview())
+key("Option+Space", cmd.toggleOverview())
 
 -- Disable macOS "hide application" and "hide others".
 key("Command+H", function(_ctx) end)

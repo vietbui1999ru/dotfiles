@@ -25,25 +25,25 @@ The bar is full width over the menu bar. In this mode, OmniWM hides the macOS me
 
 ## Keys from AeroSpace
 
-`Hyper` is Control+Option+Shift+Command.
+Option is the main modifier, as in AeroSpace.
 
 | Key | Action |
 |---|---|
-| Hyper+H/J/K/L | Focus the window to the left, down, up or right |
+| Option+H/J/K/L | Focus the window to the left, down, up or right |
 | Option+Shift+H/J/K/L | Move the window left, down, up or right |
-| Hyper+0, 1, 2, 3, B, C, M, N, O, P, R, S, T | Go to that workspace |
+| Option+0, 1, 2, 3, B, C, M, N, O, P, R, S, T | Go to that workspace |
 | Option+Shift+(same keys) | Send the window to that workspace (T also follows it) |
-| Hyper+Tab | Go to the previous workspace (back and forth) |
-| Hyper+[ and Hyper+] | Go to the previous or next workspace |
+| Option+Tab | Go to the previous workspace (back and forth) |
+| Option+[ and Option+] | Go to the previous or next workspace |
 | Option+Shift+[ and Option+Shift+] | Take the window to the previous or next workspace |
 | Option+Control+Shift+H/L | Move the window to the left or right monitor |
 | Option+Control+Shift+Tab | Move the window to the next monitor |
 | Option+Shift+Tab | Move the workspace to the next monitor |
-| Hyper+Minus and Hyper+Equal | Shrink or grow the window |
-| Hyper+/ | Toggle the split direction |
-| Hyper+, | Toggle the workspace layout (Dwindle and Niri) |
+| Option+Minus and Option+Equal | Shrink or grow the window |
+| Option+/ | Toggle the split direction |
+| Option+, | Toggle the workspace layout (Dwindle and Niri) |
 | Command+Shift+F | Toggle fullscreen |
-| Hyper+Space | Overview of all windows |
+| Option+Space | Overview of all windows |
 | Command+H, Command+Option+H | Disabled (macOS hide) |
 
 ## Service mode
@@ -67,16 +67,16 @@ Press Option+Shift+A, then press one key. The mode ends after that key. Press Es
 | Control+Option+Space | Command palette: windows, apps, commands and files |
 | Option+Grave | Quake terminal (kitty drops down) |
 | Option+Return | Toggle OmniWM fullscreen |
-| Option+Tab | Focus the previous window |
 | Control+Command+Tab | Focus the next monitor |
 | Control+Command+Grave | Focus the last monitor |
 | Control+Option+M | Open the app menu at the pointer |
-| Option+Period, Option+Comma | Cycle the window size presets |
+| Option+Period | Cycle the window size presets |
 | Option+Command+Z | Undo the last layout change |
 | Option+Shift+Command+Z | Redo |
-| Option+T | Tabbed column (Niri layout only) |
 
-Your Option+Shift keys hide these defaults: Balance (B), Raise floating (R), Overview (O) and Toggle layout (L). Use Hyper+Space for Overview, service mode T for Balance, and the command palette for the others.
+Your Option+Shift keys hide these defaults: Balance (B), Raise floating (R), Overview (O) and Toggle layout (L). Use Option+Space for Overview, service mode T for Balance, and the command palette for the others.
+
+Your Option keys also hide these defaults: Focus previous window (Option+Tab), Tabbed column (Option+T), size presets back (Option+Comma) and the default resize keys (Option+Minus, Option+Equal). Option+letter no longer types special characters such as ø or †.
 
 ## Install
 
