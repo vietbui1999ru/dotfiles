@@ -1,6 +1,6 @@
 # OmniWM
 
-OmniWM replaces AeroSpace on macOS. The keys below keep the AeroSpace layout.
+OmniWM replaces AeroSpace on macOS. The keys below come from the live `~/.aerospace.toml`. The repo copy `aerospace/.aerospace.toml` is older and uses other keys.
 
 ## Files
 
@@ -36,6 +36,8 @@ Option is the main modifier, as in AeroSpace.
 | Option+Tab | Go to the previous workspace (back and forth) |
 | Option+[ and Option+] | Go to the previous or next workspace |
 | Option+Shift+[ and Option+Shift+] | Take the window to the previous or next workspace |
+| Option+Control+H/L | Focus the previous or next monitor |
+| Option+Control+Tab | Focus the next monitor |
 | Option+Control+Shift+H/L | Move the window to the left or right monitor |
 | Option+Control+Shift+Tab | Move the window to the next monitor |
 | Option+Shift+Tab | Move the workspace to the next monitor |
@@ -43,7 +45,7 @@ Option is the main modifier, as in AeroSpace.
 | Option+/ | Toggle the split direction |
 | Option+, | Toggle the workspace layout (Dwindle and Niri) |
 | Command+Shift+F | Toggle fullscreen |
-| Option+Space | Overview of all windows |
+| Option+Space | Overview of all windows (new, not from AeroSpace) |
 | Command+H, Command+Option+H | Disabled (macOS hide) |
 
 ## Service mode

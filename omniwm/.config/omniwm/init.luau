@@ -1,5 +1,5 @@
 --!nonstrict
--- OmniWM script config. Ported from aerospace/.aerospace.toml.
+-- OmniWM script config. Ported from the live ~/.aerospace.toml.
 -- OmniWM reloads this file on save. Chords here override colliding
 -- shortcuts in settings.luau. Option is the main modifier, as in AeroSpace.
 local wm = omniwm
@@ -57,6 +57,10 @@ key("Option+Shift+Right Bracket", function(_ctx)
 end)
 
 -- Monitors. focus.followsWindowToMonitor in settings.luau makes focus follow.
+-- OmniWM focuses monitors by order only (prev, next), not by direction.
+key("Option+Control+H", cmd.focusMonitor("prev"))
+key("Option+Control+L", cmd.focusMonitor("next"))
+key("Option+Control+Tab", cmd.focusMonitor("next"))
 key("Option+Control+Shift+H", cmd.moveToMonitor("left"))
 key("Option+Control+Shift+L", cmd.moveToMonitor("right"))
 key("Option+Control+Shift+Tab", cmd.moveToMonitor("right"))
@@ -107,17 +111,19 @@ local rules = {
     { "com.apple.UserNotificationCenter", "float" },
     { "dev.vendicated.vencordinstaller", "float" },
     { "com.apple.ScreenContinuity", "float" },
-    { "com.gizmolabs.openwhispr", "float", "0" },
-    { "com.herotools.openwispr", "float", "0" },
+    { "com.gizmolabs.openwhispr", "float", "1" },
     { "com.bitwarden.desktop", "float", "0" },
     { "com.apple.LocalAuthentication.UIAgent", "float" },
     { "com.logi.cp-dev-mgr", "float", "1" },
+    { "eu.betterbird.betterbird", "float", "0" },
     { "com.nextcloud.desktopclient", "float", "1" },
     { "com.apple.notificationcenterui", "float" },
     { "com.apple.wifi.WifiAgent", "float" },
     { "com.apple.finder", "float" },
     { "com.hnc.Discord", "float", "N" },
+    { "net.sonuscape.mouseless", "float" },
     { "com.apple.FaceTime", "float", "N" },
+    { "com.herotools.openwispr", "float", "0" },
     { "com.apple.reminders", "float" },
     { "com.surteesstudios.Bartender", "float" },
     { "com.wireguard.macos", "float", "S" },
@@ -127,22 +133,27 @@ local rules = {
     { "com.apple.Siri", "float" },
     { "com.apple.campo", "float" },
     { "com.apple.Notes", "float", "O" },
+    { "dev.herdr.app", "float", "P" },
     { "com.apple.iBooksX", "float", "R" },
     { "com.apple.Preview", "float", "R" },
-    { "com.microsoft.VSCode", "float" },
-    { "org.gnu.Emacs", "float" },
     { "net.kovidgoyal.kitty", "tile", "T" },
     { "org.mozilla.firefox", "tile", "B" },
+    { "net.imput.helium", "tile", "B" },
     { "app.zen-browser.zen", "tile", "B" },
-    { "com.spotify.client", "tile", "M" },
-    { "com.tinyspeck.slackmacgap", "tile", "N" },
-    { "md.obsidian", "tile", "O" },
-    { "com.electron.dockerdesktop", "tile", "S" },
-    { "com.sunnysidesoft.virtualtablet.server", "tile", "0" },
+    { "com.spotify.client", "float", "M" },
+    { "com.apple.Music", "float" },
+    { "com.tinyspeck.slackmacgap", "float", "N" },
+    { "md.obsidian", "float", "O" },
+    { "com.microsoft.VSCode", "tile", "P" },
+    { "org.gnu.Emacs", "float" },
+    { "com.electron.dockerdesktop", "float", "S" },
+    { "com.sunnysidesoft.virtualtablet.server", "float", "0" },
     { "com.openai.codex", "tile", "C" },
-    { "com.anthropicfordesktop", "tile", "C" },
+    { "com.anthropic.claudefordesktop", "tile", "C" },
     { "com.todesktop.230313mzl4w4u92", "tile", "P" },
-    { "com.microsoft.Word", "tile", "1" },
+    { "com.microsoft.Word", "float", "1" },
+    { "com.monochrome-music.monochrome", "tile", "M" },
+    { "com.learnharness.LearnHarness", "tile", "R" },
 }
 for _, r in rules do
     -- No id: OmniWM accepts only UUID ids, and the id is optional.
