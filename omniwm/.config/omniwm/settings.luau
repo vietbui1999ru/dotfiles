@@ -180,7 +180,7 @@ local settings: OmniWMSettings = {
             bottom = 30,
             left = 30,
             right = 30,
-            top = 30,
+            top = 60,
         },
         size = 30,
     },
