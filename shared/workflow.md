@@ -62,6 +62,13 @@ Claude Code guards a session that entered a worktree through `EnterWorktree`, `i
 - If a worker needs a change outside its scope, the worker stops and reports. The root session makes the fix as an `integrate:` commit.
 - If a tool permission is denied to a worker, do not do that action another way. Ask the user.
 
+## Session names and reports
+- When you start a background session for an issue, name it: `claude --bg --name "<type> #<issue> <slug>"`.
+- `<type>` is one of feat, fix, docs, chore, refactor, test, spike. Without an issue, use the branch slug.
+- In a background session, start each `result:`, `needs input:` and `failed:` line with a reference block.
+- The block is `[<type> #<issue> · PR #<n> · <branch>]`. Leave out a part that does not exist yet.
+- Keep the text after the block under 80 characters. The agents view cuts long text.
+
 ## Commits
 - On an approved issue, commits on its branches are part of the work. Elsewhere, commit or push only when asked.
 - Task commits carry `Task-Id`, `Spec-Hash` and `Agent` trailers.
