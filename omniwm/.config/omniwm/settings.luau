@@ -1407,7 +1407,7 @@ local settings: OmniWMSettings = {
         edgeReveal = true,
         enabled = true,
         excludedBundleIDs = {},
-        fullWidth = false,
+        fullWidth = true,
         fullWidthIgnoresDock = false,
         fullWidthNotchMode = "rightOfNotch",
         height = 24,
@@ -1420,7 +1420,7 @@ local settings: OmniWMSettings = {
         notificationBadgeRefreshIntervalSeconds = 5,
         notificationBadges = "off",
         position = "overlappingMenuBar",
-        reserveLayoutSpace = false,
+        reserveLayoutSpace = true,
         revealHoldMilliseconds = 200,
         revealModifier = "off",
         showAccentHighlights = true,
@@ -1442,12 +1442,12 @@ local settings: OmniWMSettings = {
             monitorAssignment = {
                 type = "secondary",
             },
-            name = "0",
+            name = "13",
         },
         {
             displayName = "1",
             id = "E9D0D2F0-6F7C-4845-926A-3D1D9152BCD3",
-            layoutType = "default",
+            layoutType = "dwindle",
             monitorAssignment = {
                 type = "secondary",
             },
@@ -1478,7 +1478,7 @@ local settings: OmniWMSettings = {
             monitorAssignment = {
                 type = "secondary",
             },
-            name = "B",
+            name = "4",
         },
         {
             displayName = "C",
@@ -1487,7 +1487,7 @@ local settings: OmniWMSettings = {
             monitorAssignment = {
                 type = "secondary",
             },
-            name = "C",
+            name = "5",
         },
         {
             displayName = "M",
@@ -1496,7 +1496,7 @@ local settings: OmniWMSettings = {
             monitorAssignment = {
                 type = "main",
             },
-            name = "M",
+            name = "6",
         },
         {
             displayName = "N",
@@ -1505,7 +1505,7 @@ local settings: OmniWMSettings = {
             monitorAssignment = {
                 type = "main",
             },
-            name = "N",
+            name = "7",
         },
         {
             displayName = "O",
@@ -1514,7 +1514,7 @@ local settings: OmniWMSettings = {
             monitorAssignment = {
                 type = "secondary",
             },
-            name = "O",
+            name = "8",
         },
         {
             displayName = "P",
@@ -1523,7 +1523,7 @@ local settings: OmniWMSettings = {
             monitorAssignment = {
                 type = "secondary",
             },
-            name = "P",
+            name = "9",
         },
         {
             displayName = "R",
@@ -1532,7 +1532,7 @@ local settings: OmniWMSettings = {
             monitorAssignment = {
                 type = "secondary",
             },
-            name = "R",
+            name = "10",
         },
         {
             displayName = "S",
@@ -1541,7 +1541,7 @@ local settings: OmniWMSettings = {
             monitorAssignment = {
                 type = "secondary",
             },
-            name = "S",
+            name = "11",
         },
         {
             displayName = "T",
@@ -1550,7 +1550,7 @@ local settings: OmniWMSettings = {
             monitorAssignment = {
                 type = "secondary",
             },
-            name = "T",
+            name = "12",
         },
     },
 }

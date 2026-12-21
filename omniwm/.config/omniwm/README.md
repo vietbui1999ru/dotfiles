@@ -11,7 +11,17 @@ OmniWM replaces AeroSpace on macOS. The keys below keep the AeroSpace layout.
 | `shell/shell.luau` | The bar: widget lanes, height and fill. |
 | `shell/themes/sketchy.luau` | The bar palette, copied from the old sketchybar colors. |
 
-A chord in `init.luau` wins over the same chord in `settings.luau`. If `init.luau` has an error, OmniWM shows a notice with the line number.
+A chord in `init.luau` wins over the same chord in `settings.luau`. If `init.luau` has an error, OmniWM shows a notice with the line number. An error rejects the whole file, so no key from it works.
+
+OmniWM keeps only workspaces whose `name` is a positive integer. It drops other names without a notice. `settings.luau` therefore names the workspaces 1 to 13 and sets the letter as `displayName`. The `ws` table in `init.luau` maps each key to its number. If you add a workspace, update both files.
+
+| Key | 1 | 2 | 3 | B | C | M | N | O | P | R | S | T | 0 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Name | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 |
+
+The files are stow links into dotfiles. If an edit does not take effect, quit and start OmniWM again.
+
+The bar is full width over the menu bar. In this mode, OmniWM hides the macOS menu bar, so only one bar shows.
 
 ## Keys from AeroSpace
 

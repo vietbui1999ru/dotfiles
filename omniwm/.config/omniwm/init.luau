@@ -6,30 +6,35 @@ local wm = omniwm
 local cmd = wm.cmd
 local key = wm.keymap.set
 
--- Workspaces. Letters need focus-name: switchWorkspace takes numbers only.
-local workspaces = { "0", "1", "2", "3", "B", "C", "M", "N", "O", "P", "R", "S", "T" }
+-- Workspaces. OmniWM keeps only workspaces whose name is a positive
+-- integer, so settings.luau names them 1..13 and shows the letter as
+-- displayName. Key -> workspace name (must match settings.luau).
+local ws = {
+    ["1"] = "1", ["2"] = "2", ["3"] = "3", B = "4", C = "5", M = "6", N = "7",
+    O = "8", P = "9", R = "10", S = "11", T = "12", ["0"] = "13",
+}
 
-local function focusWorkspace(name: string)
+local function focusWorkspace(id: string)
     return function(_ctx)
-        wm.dispatch("workspace", "focus-name", name)
+        wm.dispatch("workspace", "focus-name", id)
     end
 end
 
-local function sendToWorkspace(name: string, follow: boolean)
+local function sendToWorkspace(id: string, follow: boolean)
     return function(ctx)
         if ctx.windowId == nil then
             return
         end
-        wm.dispatch("window", "move-to-workspace", ctx.windowId, name)
+        wm.dispatch("window", "move-to-workspace", ctx.windowId, id)
         if follow then
-            wm.dispatch("workspace", "focus-name", name)
+            wm.dispatch("workspace", "focus-name", id)
         end
     end
 end
 
-for _, name in workspaces do
-    key("Hyper+" .. name, focusWorkspace(name))
-    key("Option+Shift+" .. name, sendToWorkspace(name, name == "T"))
+for k, id in ws do
+    key("Hyper+" .. k, focusWorkspace(id))
+    key("Option+Shift+" .. k, sendToWorkspace(id, k == "T"))
 end
 
 -- Focus and move windows (vim keys).
@@ -141,5 +146,6 @@ local rules = {
 }
 for _, r in rules do
     -- No id: OmniWM accepts only UUID ids, and the id is optional.
-    wm.rule({ bundleId = r[1], layout = r[2], assignToWorkspace = r[3] })
+    -- r[3] is the key letter; ws maps it to the numeric workspace name.
+    wm.rule({ bundleId = r[1], layout = r[2], assignToWorkspace = r[3] and ws[r[3]] })
 end
