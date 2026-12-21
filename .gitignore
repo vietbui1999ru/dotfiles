@@ -33,6 +33,17 @@ __pycache__/
 herdr-app/.config/herdr-app/mods/*/jsconfig.json
 herdr-app/.config/herdr-app/mods/*/*.d.ts
 
+# OmniWM App Theming writes these through the kitty and nvim stow links.
+# OmniWM regenerates them when its palette changes.
+kitty/.config/kitty/*-theme.auto.conf
+nvim/.config/nvim/colors/omniwm.lua
+nvim/.config/nvim/lua/omniwm.lua
+# OmniWM type stubs and bundled shell defaults, if stow folds the package.
+omniwm/.config/omniwm/*.d.luau
+omniwm/.config/omniwm/shell/*.d.luau
+omniwm/.config/omniwm/shell/.luaurc
+omniwm/.config/omniwm/shell/default/
+
 
 # Backup files — rely on git history, no .bak convention (json.bak already covered elsewhere)
 *.md.bak
