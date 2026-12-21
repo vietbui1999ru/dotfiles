@@ -105,7 +105,7 @@ local settings: OmniWMSettings = {
             green = 1,
             red = 0.08458520228437894,
         },
-        enabled = true,
+        enabled = false,
         inactiveWindowDimming = {
             direction = "dark",
             enabled = true,
@@ -153,7 +153,7 @@ local settings: OmniWMSettings = {
         unifiedSearch = false,
     },
     dwindle = {
-        defaultSplitRatio = 1,
+        defaultSplitRatio = 1.3000000000000003,
         moveToRootStable = true,
         singleWindowFit = "fill",
         smartSplit = false,
@@ -1251,7 +1251,7 @@ local settings: OmniWMSettings = {
         },
     },
     island = {
-        enabled = false,
+        enabled = true,
     },
     keyboardModes = {},
     launcher = {
@@ -1260,7 +1260,7 @@ local settings: OmniWMSettings = {
         entries = {},
         shell = "system",
         shellExecutable = "",
-        terminal = "terminal",
+        terminal = "kitty",
     },
     monitorBarOverrides = {},
     monitorBorderOverrides = {},
@@ -1286,8 +1286,8 @@ local settings: OmniWMSettings = {
         defaultContainerPrimarySpan = 0.5,
         edgeGaps = true,
         edgePeekPercent = 0,
-        fitToVisibleContainerCount = false,
-        infiniteLoop = false,
+        fitToVisibleContainerCount = true,
+        infiniteLoop = true,
         keepExistingWindowWidth = false,
         keepSizeOnUnstack = false,
         keepSizesOnDisplayMove = false,
@@ -1298,8 +1298,8 @@ local settings: OmniWMSettings = {
         resizeStepPercent = 5,
         showSharedEdgePreviews = false,
         shrinkToFit = false,
-        singleWindowFit = "fill",
-        visibleContainerCount = 2,
+        singleWindowFit = "container_primary_span",
+        visibleContainerCount = 3,
     },
     overview = {
         backdrop = {
@@ -1348,9 +1348,9 @@ local settings: OmniWMSettings = {
         widthPercent = 50,
         kitty = {
             placement = {
-                heightPercent = 50,
+                heightPercent = 35,
                 position = "top",
-                widthPercent = 100,
+                widthPercent = 60,
             },
             opacity = 0.5,
         },
