@@ -6,14 +6,27 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 CLI = Path(__file__).resolve().parents[1] / "agent-session"
+
+
+def expected_inbox(repo, base):
+    # Same rule as agent-session sessions_dir(): <base>/<basename>-<sha256(path)[:8]>.
+    import hashlib
+    resolved = Path(repo).resolve()
+    digest = hashlib.sha256(str(resolved).encode()).hexdigest()[:8]
+    return Path(base) / f"{resolved.name}-{digest}"
+
 
 class Takeover(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.home = Path(self.temp.name).resolve()
+        patcher = mock.patch.dict(os.environ, {"AGENT_SESSIONS_HOME": str(self.home / "inbox")})
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.repo = self.home / "repo with spaces"
         self.repo.mkdir()
         self.git("init", "-b", "main")
@@ -31,6 +44,9 @@ class Takeover(unittest.TestCase):
         self.codex.write_text('#!/usr/bin/env python3\nimport os,sys,json\nfrom pathlib import Path\nPath(os.environ["CAPTURE"]).write_text(json.dumps({"argv":sys.argv[1:],"cwd":os.getcwd()}))\nsys.exit(int(os.environ.get("CODEX_EXIT","0")))\n')
         self.codex.chmod(0o755)
         self.env = dict(os.environ, AGENT_HANDOFF_PUEUE=str(self.stub), AGENT_HANDOFF_CODEX=str(self.codex), CAPTURE=str(self.home / "capture"))
+    @property
+    def inbox(self):
+        return expected_inbox(self.repo, self.home / "inbox")
     def git(self,*args,cwd=None):
         return subprocess.run(["git",*args],cwd=cwd or self.repo,text=True,capture_output=True,check=True).stdout.strip()
     def cli(self,*args,input=None,ok=True):
@@ -47,7 +63,7 @@ class Takeover(unittest.TestCase):
         return self.cli("takeover",note,"--harness","codex",*args,self.wt,**kw)
     def test_factual_recovery_and_same_worktree_launch(self):
         note=self.checkpoint()
-        text=(self.repo/".agents/sessions"/note).read_text()
+        text=(self.inbox/note).read_text()
         self.assertIn("summary_missing",text)
         self.assertIn("feat/example",text)
         out=self.takeover(note,"--owner-released")
@@ -55,7 +71,7 @@ class Takeover(unittest.TestCase):
         self.assertEqual(capture["argv"][:2],["-C",str(self.wt)])
         self.assertNotIn("--worktree",capture["argv"])
         self.assertIn(note,capture["argv"][2])
-        self.assertFalse(list((self.repo/".agents/sessions/claims").glob("*.json")))
+        self.assertFalse(list((self.inbox/"claims").glob("*.json")))
     def test_dry_run_preserves_files_and_makes_no_claim(self):
         (self.wt/"tracked").write_text("staged")
         self.git("add","tracked",cwd=self.wt)
@@ -63,11 +79,11 @@ class Takeover(unittest.TestCase):
         (self.wt/"untracked").write_text("new")
         note=self.checkpoint("Summary supplied")
         before=self.git("status","--porcelain",cwd=self.wt)
-        index=(self.repo/".agents/sessions/index.json").read_bytes()
+        index=(self.inbox/"index.json").read_bytes()
         self.takeover(note,"--dry-run")
         self.assertEqual(before,self.git("status","--porcelain",cwd=self.wt))
-        self.assertEqual(index,(self.repo/".agents/sessions/index.json").read_bytes())
-        self.assertFalse((self.repo/".agents/sessions/claims").exists())
+        self.assertEqual(index,(self.inbox/"index.json").read_bytes())
+        self.assertFalse((self.inbox/"claims").exists())
         self.assertFalse((self.home/"capture").exists())
     def test_manual_claim_conflict_release_and_return(self):
         note=self.checkpoint("checkpoint")
@@ -77,7 +93,7 @@ class Takeover(unittest.TestCase):
         bad=self.cli("release","wrong","--owner-released",self.wt,ok=False)
         self.assertNotEqual(bad.returncode,0)
         returned=self.cli("handoff","--from","codex","--to","cc","--reason","return","--parent-checkpoint",note,"--stdin",self.wt,input="Done and next steps")
-        body=(self.repo/".agents/sessions"/json.loads(returned.stdout)["checkpoint"]).read_text()
+        body=(self.inbox/json.loads(returned.stdout)["checkpoint"]).read_text()
         self.assertIn(note,body)
         self.cli("release",token,"--owner-released",self.wt)
         self.takeover(note,"--dry-run")
@@ -88,7 +104,7 @@ class Takeover(unittest.TestCase):
         self.assertFalse((self.home/"capture").exists())
     def test_legacy_identity_and_path_escape_refused(self):
         note=self.checkpoint()
-        p=self.repo/".agents/sessions"/note
+        p=self.inbox/note
         text=p.read_text()
         p.write_text("\n".join(l for l in text.split("\n") if not l.startswith("worktree:")))
         self.assertNotEqual(self.takeover(note,"--dry-run",ok=False).returncode,0)
@@ -127,13 +143,13 @@ class Takeover(unittest.TestCase):
         self.assertNotEqual(self.takeover(note,"--dry-run",ok=False).returncode,0)
     def test_return_rejects_non_outbound_parent(self):
         note=self.checkpoint()
-        path=self.repo/".agents/sessions"/note
+        path=self.inbox/note
         path.write_text(path.read_text().replace('reason: "usage-exhausted"','reason: "return"'))
         result=self.cli("handoff","--from","codex","--to","cc","--reason","return","--parent-checkpoint",note,self.wt,ok=False)
         self.assertNotEqual(result.returncode,0)
     def test_empty_summary_and_quoted_goal_roundtrip(self):
         note=self.checkpoint("   ")
-        text=(self.repo/".agents/sessions"/note).read_text()
+        text=(self.inbox/note).read_text()
         self.assertIn('summary_missing: "true"',text)
         self.takeover(note,"--dry-run")
     def test_pending_review_ignored_bytes_and_injection_preserved(self):

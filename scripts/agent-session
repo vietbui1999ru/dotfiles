@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
 """agent-session — universal per-repo session inbox for cross-harness agents.
 
-Stores session state, specs, PRs, designs, and architecture docs in
-<repo>/.agents/sessions/ with harness + work-type tags. Maintains
-index.json as the universal inbox any agent can read.
+Stores session state, specs, PRs, designs, and architecture docs in a
+per-user inbox outside the repo, with harness + work-type tags. The inbox is
+<base>/<repo-id>/, where <base> is AGENT_SESSIONS_HOME, else
+$XDG_STATE_HOME/agent-sessions, else ~/.local/state/agent-sessions. Maintains
+index.json as the universal inbox any agent can read. Worktree-sandboxed
+agents can write it because it does not live in the main checkout.
 """
 
 from __future__ import annotations
 
 import argparse
 import fcntl
+import hashlib
 import json
 import os
 import re
@@ -76,8 +80,21 @@ def resolve_context(path: Path) -> dict[str, Any]:
     }
 
 
+def inbox_base() -> Path:
+    override = os.environ.get("AGENT_SESSIONS_HOME")
+    if override:
+        return Path(override).expanduser()
+    xdg = os.environ.get("XDG_STATE_HOME")
+    if xdg:
+        return Path(xdg).expanduser() / "agent-sessions"
+    return Path.home() / ".local" / "state" / "agent-sessions"
+
+
 def sessions_dir(root: Path) -> Path:
-    return root / ".agents" / "sessions"
+    # Keep the repo-id rule in sync with scripts/agent-project (index_path helper).
+    resolved = root.resolve()
+    digest = hashlib.sha256(str(resolved).encode()).hexdigest()[:8]
+    return inbox_base() / f"{resolved.name}-{digest}"
 
 
 def index_path(root: Path) -> Path:
@@ -215,9 +232,13 @@ def build_frontmatter(meta: dict[str, Any]) -> str:
 
 
 def write_legacy_pointer(root: Path, harness: str, session_file: str) -> None:
+    # Best effort: a sandboxed worktree session cannot write the main checkout.
     legacy = root / LEGACY_STATE_FILES.get(harness, ".claude/session-state.md")
-    legacy.parent.mkdir(parents=True, exist_ok=True)
-    legacy.write_text(f"see: .agents/sessions/{session_file}\n")
+    try:
+        legacy.parent.mkdir(parents=True, exist_ok=True)
+        legacy.write_text(f"see: {sessions_dir(root) / session_file}\n")
+    except OSError:
+        pass
 
 
 def cmd_save(args: argparse.Namespace) -> None:
@@ -347,7 +368,7 @@ def cmd_save(args: argparse.Namespace) -> None:
                 row[key] = fm[key]
         index["sessions"].append(row)
         write_index(root, index)
-    print(f"✓ Saved: .agents/sessions/{fname}")
+    print(f"✓ Saved: {fpath}")
 
 
 def _default_session_body(root: Path, goal: str) -> str:
@@ -426,7 +447,7 @@ def cmd_active(args: argparse.Namespace) -> None:
         print("(no active sessions)")
         return
     latest = active[-1]
-    print(f".agents/sessions/{latest['file']}")
+    print(sessions_dir(root) / latest["file"])
 
 
 def _mark_note_idle(fpath: Path) -> None:
@@ -462,7 +483,7 @@ def cmd_idle(args: argparse.Namespace) -> None:
             if row.get("file") == fpath.name:
                 row["status"] = "idle"
         write_index(root, index)
-    print(f"✓ Marked idle: .agents/sessions/{fpath.name}")
+    print(f"✓ Marked idle: {fpath}")
 
 
 def _rebuild_index(root: Path) -> int:
@@ -534,6 +555,41 @@ def cmd_prune(args: argparse.Namespace) -> None:
             shutil.move(str(f), str(target))
         _rebuild_index(root)
     print(f"✓ Archived {len(old)} of {len(notes)} notes to {archive}")
+
+
+def cmd_migrate(args: argparse.Namespace) -> None:
+    root = git_main_root(Path(args.repo if args.repo else "."))
+    old = root / ".agents" / "sessions"
+    new = sessions_dir(root)
+    if os.path.lexists(old) and old.is_symlink():
+        die(f"refusing to migrate symlinked inbox: {old}")
+    if not old.is_dir():
+        print(f"✓ Nothing to migrate: {old} does not exist")
+        return
+    moved = 0
+    skipped = 0
+    with index_lock(root):
+        for entry in sorted(old.iterdir()):
+            if entry.name in (".index.lock", "index.json"):
+                continue
+            if entry.is_symlink():
+                print(f"agent-session: skipped symlink {entry.name}", file=sys.stderr)
+                skipped += 1
+                continue
+            target = new / entry.name
+            if os.path.lexists(target):
+                print(f"agent-session: skipped existing {entry.name}", file=sys.stderr)
+                skipped += 1
+                continue
+            shutil.move(str(entry), str(target))
+            moved += 1
+        read_index(root)
+        _rebuild_index(root)
+    try:
+        old.rmdir()
+    except OSError:
+        pass
+    print(f"✓ Migrated: {moved} moved, {skipped} skipped, new path {new}")
 
 
 def cmd_path(args: argparse.Namespace) -> None:
@@ -621,6 +677,10 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("path", help="Print the resolved sessions dir")
     p.add_argument("repo", nargs="?")
     p.set_defaults(func=cmd_path)
+
+    p = sub.add_parser("migrate", help="Move notes from <repo>/.agents/sessions into the per-user inbox")
+    p.add_argument("--repo", default=None)
+    p.set_defaults(func=cmd_migrate)
 
     p = sub.add_parser("open", help="Open a session file in an app")
     p.add_argument("file")
