@@ -133,7 +133,7 @@ local rules = {
     { "com.apple.Siri", "float" },
     { "com.apple.campo", "float" },
     { "com.apple.Notes", "float", "O" },
-    { "dev.herdr.app", "float", "P" },
+    { "dev.herdr.app", "tile", "P" }, -- tiled so it keeps the gaps (floating kept its own full-screen frame)
     { "com.apple.iBooksX", "float", "R" },
     { "com.apple.Preview", "float", "R" },
     { "net.kovidgoyal.kitty", "tile", "T" },
