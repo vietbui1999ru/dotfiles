@@ -45,6 +45,20 @@ class AgentSessionHandoffTests(unittest.TestCase):
     def index(self):
         return json.loads((self.inbox / "index.json").read_text())
 
+    def test_save_falls_back_to_worktree_when_main_is_read_only(self):
+        self.repo.chmod(0o555)
+        try:
+            proc = self.save(self.feature, "sandboxed save")
+        finally:
+            self.repo.chmod(0o755)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("worktree inbox", proc.stderr)
+        self.assertFalse(self.inbox.exists())
+        local = self.feature / ".agents" / "sessions"
+        index = json.loads((local / "index.json").read_text())
+        self.assertEqual(index["sessions"][0]["worktree"], str(self.feature.resolve()))
+        self.assertTrue((local / index["sessions"][0]["file"]).exists())
+
     def save(self, path, goal):
         return run("save", "--harness", "codex", "--goal", goal, path)
 

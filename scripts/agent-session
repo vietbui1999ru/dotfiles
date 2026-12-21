@@ -220,12 +220,31 @@ def write_legacy_pointer(root: Path, harness: str, session_file: str) -> None:
     legacy.write_text(f"see: .agents/sessions/{session_file}\n")
 
 
+def inbox_root(context: dict[str, Any]) -> Path:
+    """Return the main checkout if its inbox is writable, else the worktree.
+
+    A sandboxed agent can usually write only inside its own worktree.
+    """
+    for root in (context["repo_root"], context["worktree"]):
+        sdir = sessions_dir(root)
+        try:
+            sdir.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryFile(dir=sdir):
+                pass
+        except OSError as exc:
+            print(f"agent-session: cannot write {sdir}: {exc}", file=sys.stderr)
+            continue
+        if root != context["repo_root"]:
+            print(f"agent-session: saving to the worktree inbox {sdir}", file=sys.stderr)
+        return root
+    die("no writable session inbox in the main checkout or the worktree")
+
+
 def cmd_save(args: argparse.Namespace) -> None:
     context = resolve_context(Path(args.repo if args.repo else "."))
-    root = context["repo_root"]
+    root = inbox_root(context)
     worktree = context["worktree"]
     sdir = sessions_dir(root)
-    sdir.mkdir(parents=True, exist_ok=True)
 
     harness = args.harness or detect_harness()
     work_type = args.work_type or detect_work_type(worktree)
