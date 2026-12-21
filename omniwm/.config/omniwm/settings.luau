@@ -1436,145 +1436,119 @@ local settings: OmniWMSettings = {
     },
     workspaces = {
         {
+            displayName = "0",
             id = "1B193FC6-6318-49E5-BF2A-551F90AE5CAE",
             layoutType = "default",
             monitorAssignment = {
-                output = {
-                    name = "MAG 275UD",
-                },
-                type = "specificDisplay",
+                type = "secondary",
             },
             name = "0",
         },
         {
+            displayName = "1",
             id = "E9D0D2F0-6F7C-4845-926A-3D1D9152BCD3",
             layoutType = "default",
             monitorAssignment = {
-                output = {
-                    name = "MAG 275UD",
-                },
-                type = "specificDisplay",
+                type = "secondary",
             },
             name = "1",
         },
         {
+            displayName = "2",
             id = "92F79CE1-C2D6-4B28-B25B-1F3C603F5D8A",
             layoutType = "default",
             monitorAssignment = {
-                output = {
-                    name = "MAG 275UD",
-                },
-                type = "specificDisplay",
+                type = "secondary",
             },
             name = "2",
         },
         {
+            displayName = "3",
             id = "79455171-D07F-49A3-8396-50FCC314FCF8",
             layoutType = "default",
             monitorAssignment = {
-                output = {
-                    name = "MAG 275UD",
-                },
-                type = "specificDisplay",
+                type = "secondary",
             },
             name = "3",
         },
         {
+            displayName = "B",
             id = "D97367F0-345E-41DD-B6BE-EB4E5969199E",
             layoutType = "default",
             monitorAssignment = {
-                output = {
-                    name = "MAG 275UD",
-                },
-                type = "specificDisplay",
+                type = "secondary",
             },
             name = "B",
         },
         {
+            displayName = "C",
             id = "814CF603-726E-4DF6-9621-20EA70ABD1E5",
             layoutType = "default",
             monitorAssignment = {
-                output = {
-                    name = "MAG 275UD",
-                },
-                type = "specificDisplay",
+                type = "secondary",
             },
             name = "C",
         },
         {
+            displayName = "M",
             id = "C27E1A0F-12BA-4599-AE15-B119DD5B5811",
             layoutType = "default",
             monitorAssignment = {
-                output = {
-                    name = "Built-in Retina Display",
-                },
-                type = "specificDisplay",
+                type = "main",
             },
             name = "M",
         },
         {
+            displayName = "N",
             id = "6AEB8F5F-FA5C-4EE1-A13E-917F40370F46",
             layoutType = "default",
             monitorAssignment = {
-                output = {
-                    name = "Built-in Retina Display",
-                },
-                type = "specificDisplay",
+                type = "main",
             },
             name = "N",
         },
         {
+            displayName = "O",
             id = "4227CA96-B3E0-494C-8A31-8A0D45DDEDD4",
             layoutType = "default",
             monitorAssignment = {
-                output = {
-                    name = "MAG 275UD",
-                },
-                type = "specificDisplay",
+                type = "secondary",
             },
             name = "O",
         },
         {
+            displayName = "P",
             id = "38CA7562-F982-42C8-90E8-CB8FF8E1E8D1",
             layoutType = "default",
             monitorAssignment = {
-                output = {
-                    name = "MAG 275UD",
-                },
-                type = "specificDisplay",
+                type = "secondary",
             },
             name = "P",
         },
         {
+            displayName = "R",
             id = "33854454-5F4F-49C6-980B-2562963F83DD",
             layoutType = "default",
             monitorAssignment = {
-                output = {
-                    name = "MAG 275UD",
-                },
-                type = "specificDisplay",
+                type = "secondary",
             },
             name = "R",
         },
         {
+            displayName = "S",
             id = "1E866245-1210-40FC-BA18-F3A9DCF65A69",
             layoutType = "default",
             monitorAssignment = {
-                output = {
-                    name = "MAG 275UD",
-                },
-                type = "specificDisplay",
+                type = "secondary",
             },
             name = "S",
         },
         {
+            displayName = "T",
             id = "367513C9-2797-491A-A49F-05447BE29A2E",
             layoutType = "default",
             monitorAssignment = {
-                output = {
-                    name = "MAG 275UD",
-                },
-                type = "specificDisplay",
+                type = "secondary",
             },
             name = "T",
         },
