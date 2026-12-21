@@ -88,4 +88,3 @@ Your Option keys also hide these defaults: Focus previous window (Option+Tab), T
 4. Run `stow -d ~/dotfiles -t ~ omniwm`.
 5. In OmniWM Settings, turn on Start at Login.
 6. Give OmniWM the Input Monitoring permission. The service mode needs it.
-7. Install the Vitreus style in OmniWM (Settings, Styles). `shell.luau` uses its `vitreus` profile. The style is not in dotfiles: OmniWM installs it from `github:OmniNull/OmniWM@v0.9.6` into `~/.config/omniwm/shell/vitreus/`.
