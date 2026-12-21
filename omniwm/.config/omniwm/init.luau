@@ -89,8 +89,9 @@ svc("Delete", function(ctx)
         end
     end
 end, { "workspaceWindows" })
+-- Plain H/J/K/L: a mode key may not repeat a global chord of this script.
 for k, dir in { H = "left", J = "down", K = "up", L = "right" } do
-    svc("Option+Shift+" .. k, cmd.preselect(dir))
+    svc(k, cmd.preselect(dir))
 end
 svc("Up Arrow", cmd.volumeUp())
 svc("Down Arrow", cmd.volumeDown())

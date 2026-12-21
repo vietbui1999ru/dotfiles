@@ -46,7 +46,7 @@ Press Option+Shift+A, then press one key. The mode ends after that key. Press Es
 | T | Balance the window sizes |
 | F | Toggle float for the window |
 | Delete | Close all other windows on the workspace |
-| Option+Shift+H/J/K/L | Preselect the side for the next window |
+| H/J/K/L | Preselect the side for the next window |
 | Up, Down | Volume up or down |
 | Shift+Down | Mute |
 
