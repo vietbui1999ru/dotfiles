@@ -101,8 +101,10 @@ PICK_ARGS=()
 PICK_KEY=""
 PICK_ACCEPT=accept
 NAV=1
-# VIEW_FIND: text that view() jumps to. ARGS: typed words for the next source.
+# VIEW_FIND: text that view() jumps to. VIEW_SRC: source file (HTML, markdown)
+# of the doc, for the colours. ARGS: typed words for the next source.
 VIEW_FIND=""
+VIEW_SRC=""
 ARGS=()
 export CHT_RUN=""
 start_run() { CHT_RUN=$(mktemp -d "${TMPDIR:-/tmp}/tmux-cht-run.XXXXXX"); trap 'rm -rf "$CHT_RUN"' EXIT; trap : INT; }
@@ -142,6 +144,16 @@ pick() {
 # missing target, so compare the printed id.
 pane_alive() { [ "$(tmux display -p -t "$1" '#{pane_id}' 2>/dev/null)" = "$1" ]; }
 
+# render FILE WIDTH: write FILE with colours and marked code blocks to FILE.ansi.
+# Fail if the doc cannot be rendered; view() then shows it as plain text.
+RENDER_PY=$(dirname "$SELF")/tmux-cht-render.py
+render() {
+  local a
+  IFS=$'\t' read -r -a a <<<"$PENDING_REC"
+  python3 -I "$RENDER_PY" "${a[0]:-}" "${a[1]:-}" "$2" "$1" "$VIEW_SRC" >"$1.ansi" 2>/dev/null \
+    || { rm -f "$1.ansi"; return 1; }
+}
+
 # view FILE: show FILE in copy-mode at the top, inside the current popup.
 # copy-mode does not work in a popup, so the doc pane lives in a small
 # detached session, and a nested client attaches to it here. Leaving
@@ -156,6 +168,7 @@ view() {
   # tmux expands formats such as #(cmd) in -n, so keep only safe characters.
   name=$(head -1 "$file" | sed 's/^# //' | tr -cd 'A-Za-z0-9 ._:/~+-' | cut -c1-30)
   read -r rows cols < <(stty size </dev/tty)
+  if render "$file" "$cols"; then rm -f "$file"; file=$file.ansi; fi
   # history-limit applies when a pane is created; raise it only for this pane.
   old=$(tmux show -gv history-limit)
   tmux set -g history-limit "$DOC_HISTORY"
@@ -337,9 +350,11 @@ plain() {
 }
 
 # pager_pane FILE FIND: runs inside the doc pane of the nested session. FIND, if
-# not empty, is searched for; n goes to the next match.
+# not empty, is searched for; n goes to the next match. render() already removed
+# the control characters from a .ansi file.
 pager_pane() {
-  plain "$1"; rm -f "$1"
+  case $1 in *.ansi) cat "$1" ;; *) plain "$1" ;; esac
+  rm -f "$1"
   # copy-mode copies the grid when it starts, so let tmux read all output first.
   sleep 0.2
   tmux copy-mode -t "$TMUX_PANE"
@@ -478,7 +493,8 @@ browse_dedoc() {
 
 # open_dedoc DOCSET PAGE: view one dedoc page (also used to reopen a record).
 open_dedoc() {
-  local docset=$1 page=$2 tmp PENDING_REC
+  local docset=$1 page=$2 tmp PENDING_REC VIEW_SRC
+  VIEW_SRC=$(dedoc_html "$docset" "$page") || VIEW_SRC=""
   PENDING_REC=$(rec dedoc "$docset" "$page")
   tmp=$(mktmp)
   { printf '# dedoc: %s %s\n# q to close, / to search\n\n' "$docset" "$page"
@@ -501,7 +517,7 @@ show_chtsh() {
 
 # show_tldr CMD: local tldr cache first, then raw pages from GitHub.
 show_tldr() {
-  local cmd=$1 page=${1// /-} content="" platform tmp PENDING_REC
+  local cmd=$1 page=${1// /-} content="" platform tmp PENDING_REC VIEW_SRC=""
   PENDING_REC=$(rec tldr "$cmd")
   command -v tldr >/dev/null 2>&1 && { content=$(tldr "$page" 2>/dev/null) || content=""; }
   for platform in common osx linux; do
@@ -510,6 +526,10 @@ show_tldr() {
       "https://raw.githubusercontent.com/tldr-pages/tldr/main/pages/${platform}/${page}.md" 2>/dev/null) || content=""
   done
   [ -n "$content" ] || return 1
+  # The last match wins: common, then osx, then linux, as in tldr_md.
+  for platform in linux osx common; do
+    [ ! -f "$TLDR_PAGES/$platform/$page.md" ] || VIEW_SRC=$TLDR_PAGES/$platform/$page.md
+  done
   tmp=$(mktmp)
   printf '# tldr: %s\n# q to close, / to search\n\n%s\n' "$cmd" "$content" >"$tmp"
   view "$tmp"
