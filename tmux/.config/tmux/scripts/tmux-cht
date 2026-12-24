@@ -1,20 +1,35 @@
 #!/usr/bin/env bash
 # tmux-cht: look up docs from tmux (prefix i opens it in a popup).
 #
-# Sources: recent, bookmarks, examples, notes, wiki (qmd), dedoc, tldr, man, cht.sh.
-# One-shot: tmux-cht TOPIC [QUERY...] tries dedoc, go doc / pydoc, tldr,
-# man, then cht.sh.
+# Sources: recent, bookmarks, clips, examples, notes, wiki (qmd), dedoc, tldr, man, cht.sh.
 #
-# Keys in a doc (copy-mode, bound in .tmux.conf): y copy to clipboard,
+# Type a command in the source menu, or as arguments (tmux-cht dedoc python):
+#   dedoc python             choose a version, then search the page names
+#   dedoc python 3.13 json   that version, page names that match "json"
+#   dedoc python -g PATTERN  search the full text (regex); ctrl-g in the page
+#                            list does the same with the typed query
+#   python json              short for "dedoc python json"
+#   tldr tar   man 5 crontab   cht.sh go reverse list   wiki TEXT   notes TEXT
+#   A source name can be shortened: "t tar". An installed docset wins.
+#   TOPIC [QUERY...]         other text: go doc / pydoc, tldr, man, cht.sh
+#
+# Keys in a picker: enter open, esc one level back, tab / shift-tab next or
+# previous source (keeps your query), ctrl-q close. alt-enter uses the typed
+# text when the list matches something else.
+#
+# Keys in a doc (copy-mode, bound in .tmux.conf): y, enter or a mouse
+# selection copy to clipboard, c list the copies of this session (clips),
+# tab / shift-tab next or previous source,
 # Y paste into the pane that opened tmux-cht, m bookmark, s save the
 # selection to <notes>/inbox.md, S open the doc beside your code, x insert an
-# example (templates ask for each {{placeholder}}), q close.
+# example (templates ask for each {{placeholder}}), q back to
+# the search.
 #
 # Settings (environment):
 #   TMUX_CHT_NOTES  notes folder (default ~/cheatsheet). The popup gets the
 #                   tmux server environment, so set it in .tmux.conf with
 #                   set-environment -g, or before the tmux server starts.
-#   XDG_STATE_HOME  history and bookmarks go in $XDG_STATE_HOME/tmux-cht
+#   XDG_STATE_HOME  history, bookmarks and clips go in $XDG_STATE_HOME/tmux-cht
 #                   (default ~/.local/state/tmux-cht).
 set -euo pipefail
 
@@ -41,6 +56,7 @@ cht_topics=(
 sources=(
   "recent     docs you opened, newest first (ctrl-b: bookmark)"
   "bookmarks  saved docs (ctrl-d: remove)"
+  "clips      text you copied, newest first (* this session)"
   "examples   fill a tldr or notes template, insert it in your pane"
   "notes      your cheat sheets (TMUX_CHT_NOTES, default ~/cheatsheet)"
   "wiki       llm-wiki and Obsidian, keyword search (qmd)"
@@ -58,6 +74,11 @@ STATE_DIR=${XDG_STATE_HOME:-$HOME/.local/state}/tmux-cht
 HIST_FILE=$STATE_DIR/history
 BOOK_FILE=$STATE_DIR/bookmarks
 HIST_MAX=500
+# Clips: each popup has a folder, made at the first copy, with one NNNN.txt per
+# copy and its source in NNNN.src. Folders older than CLIP_DAYS are removed.
+CLIPS=$STATE_DIR/clips
+CLIP_DIR=$CLIPS/$(date +%Y%m%d-%H%M%S)-$$
+CLIP_DAYS=3
 # PENDING_REC: record of the doc about to be shown; view() saves it.
 PENDING_REC=""
 
@@ -67,30 +88,69 @@ SELF=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}
 
 # ── helpers ───────────────────────────────────────────────────────────
 # pick PROMPT [ITEM...]: choose one item; with no items, read them from stdin.
-# Callers can set PICK_QUERY (start query) and PICK_ARGS (extra fzf options)
-# as locals; bash scoping makes them visible here.
+# Callers set these as locals; bash scoping makes them visible here:
+#   PICK_QUERY   start query
+#   PICK_ARGS    extra fzf options
+#   PICK_KEY     name under which the query and the cursor position are kept, so
+#                the picker opens where you left it. Esc forgets them.
+#   PICK_ACCEPT  fzf action for enter (default accept)
+#   NAV          empty: no source keys (tab, shift-tab, ctrl-q)
+# pick runs in a subshell, so it reports keys through files in CHT_RUN.
 PICK_QUERY=""
 PICK_ARGS=()
+PICK_KEY=""
+PICK_ACCEPT=accept
+NAV=1
+# VIEW_FIND: text that view() jumps to. ARGS: typed words for the next source.
+VIEW_FIND=""
+ARGS=()
+export CHT_RUN=""
+start_run() { CHT_RUN=$(mktemp -d "${TMPDIR:-/tmp}/tmux-cht-run.XXXXXX"); trap 'rm -rf "$CHT_RUN"' EXIT; trap : INT; }
+
+# fzf bindings: go ACTION-NAME writes the name and the query, then leaves fzf.
+nav_bind() { printf '%s:execute-silent(echo %s >"$CHT_RUN/nav"; printf %%s {q} >"$CHT_RUN/carry")+abort' "$1" "$2"; }
+nav_set()  { [ -s "$CHT_RUN/nav" ]; }
+
 pick() {
-  local prompt=$1; shift
+  local prompt=$1 q=$PICK_QUERY pos="" enter=$PICK_ACCEPT rc=0 args=(); shift
+  if [ -n "$PICK_KEY" ]; then
+    if [ -z "$q" ] && [ -f "$CHT_RUN/$PICK_KEY.q" ]; then
+      q=$(cat "$CHT_RUN/$PICK_KEY.q")
+      pos=$(cat "$CHT_RUN/$PICK_KEY.pos" 2>/dev/null) || pos=""
+      [[ $pos =~ ^[1-9][0-9]*$ ]] && args+=(--bind "load:pos($pos)")
+    fi
+    enter="execute-silent(printf %s {q} >\"\$CHT_RUN/$PICK_KEY.q\"; echo \$FZF_POS >\"\$CHT_RUN/$PICK_KEY.pos\")+$enter"
+  fi
+  if [ -n "$NAV" ]; then
+    args+=(--bind "$(nav_bind tab next)" --bind "$(nav_bind btab prev)" --bind "$(nav_bind ctrl-q quit)"
+      --border-label=' tab: next source   esc: back   ctrl-q: close ' --border-label-pos=bottom)
+  fi
   { if [ "$#" -gt 0 ]; then printf '%s\n' "$@"; else cat; fi; } | fzf \
     --prompt="$prompt " \
-    --query="$PICK_QUERY" \
+    --query="$q" \
     --height=50% \
     --border=rounded \
     --layout=reverse \
     --bind 'change:first' \
-    "${PICK_ARGS[@]}"
+    --bind "enter:$enter" \
+    "${args[@]}" "${PICK_ARGS[@]}" || rc=$?
+  [ "$rc" -eq 0 ] || [ -z "$PICK_KEY" ] || rm -f "$CHT_RUN/$PICK_KEY.q" "$CHT_RUN/$PICK_KEY.pos"
+  return "$rc"
 }
+
+# pane_alive PANE: is there such a pane? tmux display-message exits 0 for a
+# missing target, so compare the printed id.
+pane_alive() { [ "$(tmux display -p -t "$1" '#{pane_id}' 2>/dev/null)" = "$1" ]; }
 
 # view FILE: show FILE in copy-mode at the top, inside the current popup.
 # copy-mode does not work in a popup, so the doc pane lives in a small
 # detached session, and a nested client attaches to it here. Leaving
 # copy-mode (q) ends that session and returns to the picker. If S moved the
-# doc pane beside the code, the popup closes. Outside tmux, print FILE.
+# doc pane beside the code, the popup closes. After a detach (prefix d), the
+# session is still there: end it and return to the picker. Outside tmux, print FILE.
 # Doc data is stored as pane options, so it moves with the pane.
 view() {
-  local file=$1 old name rows cols pane sess="cht-doc-$$" socket=${TMUX:-}; socket=${socket%%,*}
+  local file=$1 old name nav rows cols pane sess="cht-doc-$$" socket=${TMUX:-}; socket=${socket%%,*}
   [ -z "$PENDING_REC" ] || add_history "$PENDING_REC"
   if [ -z "${TMUX:-}" ]; then plain "$file"; rm -f "$file"; return 0; fi
   # tmux expands formats such as #(cmd) in -n, so keep only safe characters.
@@ -100,19 +160,25 @@ view() {
   old=$(tmux show -gv history-limit)
   tmux set -g history-limit "$DOC_HISTORY"
   pane=$(tmux new-session -d -P -F '#{pane_id}' -s "$sess" -n "$name" -x "$cols" -y "$rows" \
-    "$(printf '%q --pager %q' "$SELF" "$file")")
+    "$(printf '%q --pager %q %q' "$SELF" "$file" "$VIEW_FIND")")
   tmux set -g history-limit "$old"
   tmux set -t "$sess" status off
   tmux set -p -t "$pane" @cht_doc 1
   tmux set -p -t "$pane" @cht_rec "$PENDING_REC"
   tmux set -p -t "$pane" @cht_origin "$ORIGIN_PANE"
   tmux set -p -t "$pane" @cht_notes "$NOTES_DIR"
+  tmux set -p -t "$pane" @cht_clips "$CLIP_DIR"
+  tmux set -gu @cht_nav 2>/dev/null || true
   # Unset TMUX so tmux allows the nested client; -S keeps the same server.
   env -u TMUX tmux -S "$socket" attach -t "$sess" >/dev/null 2>&1 || true
-  # x inserted an example and closed the doc: close the popup too.
+  # Tab or shift-tab in the doc: report it like a key in a picker.
+  nav=$(tmux show -gqv @cht_nav)
+  if [ -n "$nav" ]; then printf '%s\n' "$nav" >"$CHT_RUN/nav"; : >"$CHT_RUN/carry"; tmux set -gu @cht_nav; fi
+  # x or c inserted text and closed the doc: close the popup too.
   if [ "$(tmux show -gv @cht_close 2>/dev/null)" = "$sess" ]; then tmux set -gu @cht_close; exit 0; fi
+  if tmux has-session -t "=$sess" 2>/dev/null; then tmux kill-session -t "=$sess"; return 0; fi
   # The pane still exists only if S moved it beside the code: close the popup.
-  if tmux display -p -t "$pane" '#{pane_id}' >/dev/null 2>&1; then exit 0; fi
+  if pane_alive "$pane"; then exit 0; fi
 }
 
 # ── history and bookmarks ─────────────────────────────────────────────
@@ -154,8 +220,58 @@ clip() {
   else cat >/dev/null; fi
 }
 
+# clip_line FILE: one line that describes FILE: its first text line and size.
+clip_line() { awk 'NF && !t { t = $0; sub(/^[ \t]+/, "", t); gsub(/\t/, " ", t) }
+  END { printf "%s%s", substr(t, 1, 60), (NR > 1 ? "  (" NR " lines)" : "") }' "$1"; }
+
+# add_clip DIR REC: keep stdin as the next clip in the session folder DIR.
+add_clip() {
+  local dir=$1 last n
+  [[ $dir == "$CLIPS"/* ]] || return 1
+  if [ ! -d "$dir" ]; then
+    (umask 077 && mkdir -p "$dir") || return 1
+    find "$CLIPS" -mindepth 1 -maxdepth 1 -type d -mtime +"$CLIP_DAYS" -exec rm -rf {} +
+  fi
+  last=$(find "$dir" -name '[0-9]*.txt' | sort | tail -1); last=${last##*/}; last=${last%.txt}
+  printf -v n '%04d' $((10#${last:-0} + 1))
+  cat >"$dir/$n.txt" && printf '%s' "${2//$'\t'/ }" >"$dir/$n.src"
+}
+
+# list_clips: "FILE<TAB>MARK SOURCE<TAB>description", newest first.
+list_clips() {
+  local f mark
+  [ -d "$CLIPS" ] || return 0
+  find "$CLIPS" -name '[0-9]*.txt' | sort -r | while IFS= read -r f; do
+    mark=' '; [[ $f != "$CLIP_DIR"/* ]] || mark='*'
+    printf '%s\t%s %s\t%s\n' "$f" "$mark" "$(cat "${f%.txt}.src" 2>/dev/null)" "$(clip_line "$f")"
+  done
+}
+
+# drop_clips FILE...: delete clips; other paths are ignored.
+drop_clips() {
+  local f
+  for f; do
+    [[ $f =~ ^"$CLIPS"/[0-9]+-[0-9]+-[0-9]+/[0-9]+\.txt$ ]] && rm -f "$f" "${f%.txt}.src"
+  done
+  return 0
+}
+
+# yank_doc PANE CLIENT: copy stdin to the clipboard, keep it as a clip, and
+# show what was copied (y, enter, mouse).
+yank_doc() {
+  local tmp dir r
+  tmp=$(mktmp); cat >"$tmp"
+  if [ ! -s "$tmp" ]; then rm -f "$tmp"; say "$2" 'nothing selected'; return 0; fi
+  clip <"$tmp"
+  dir=$(doc_opt "$1" @cht_clips) || dir=""
+  r=$(doc_opt "$1" @cht_rec) || r=""
+  add_clip "$dir" "$r" <"$tmp" || true
+  say "$2" "copied: $(clip_line "$tmp")"
+  rm -f "$tmp"
+}
+
 # say CLIENT MSG: show MSG on the tmux client. -l: MSG is not a format.
-say() { tmux display-message -l -c "$1" "tmux-cht: $2" 2>/dev/null || true; }
+say() { tmux display-message -d 2500 -l -c "$1" "tmux-cht: $2" 2>/dev/null || true; }
 
 # doc_opt PANE NAME: print pane option NAME of a doc pane; fail for other panes.
 doc_opt() {
@@ -168,7 +284,7 @@ doc_opt() {
 origin_of() {
   local o
   o=$(doc_opt "$1" @cht_origin) || return 1
-  [[ $o =~ ^%[0-9]+$ ]] && tmux display -p -t "$o" '#{pane_id}' >/dev/null 2>&1 && printf '%s' "$o"
+  [[ $o =~ ^%[0-9]+$ ]] && pane_alive "$o" && printf '%s' "$o"
 }
 
 # send_doc PANE CLIENT: paste the newest buffer into the pane that opened
@@ -176,6 +292,7 @@ origin_of() {
 send_doc() {
   local o
   o=$(origin_of "$1") || { say "$2" 'no pane to send to'; return 0; }
+  tmux show-buffer | add_clip "$(doc_opt "$1" @cht_clips)" "$(doc_opt "$1" @cht_rec)" || true
   tmux paste-buffer -p -t "$o" && say "$2" "sent to pane $o"
 }
 
@@ -219,13 +336,15 @@ plain() {
     $_ = decode("UTF-8", $_); s/[\x00-\x08\x0B-\x1F\x7F-\x9F]//g; print' "$1"
 }
 
-# pager_pane FILE: runs inside the doc pane of the nested session.
+# pager_pane FILE FIND: runs inside the doc pane of the nested session. FIND, if
+# not empty, is searched for; n goes to the next match.
 pager_pane() {
   plain "$1"; rm -f "$1"
   # copy-mode copies the grid when it starts, so let tmux read all output first.
   sleep 0.2
   tmux copy-mode -t "$TMUX_PANE"
   tmux send-keys -t "$TMUX_PANE" -X history-top
+  [ -z "${2:-}" ] || tmux send-keys -t "$TMUX_PANE" -X search-forward -- "$2"
   while [ "$(tmux display -p -t "$TMUX_PANE" '#{pane_in_mode}')" = 1 ]; do sleep 0.3; done
 }
 
@@ -240,6 +359,7 @@ contains_cht_topic() {
 # newest tmux buffer, if it is at most WORD_MAX_AGE seconds old.
 ORIGIN_PANE=""
 CHT_WORD=""
+CARRY=""
 WORD_MAX_AGE=300
 load_context() {
   [ -n "${TMUX:-}" ] || return 0
@@ -286,20 +406,74 @@ order_docsets() {
 # so one-shot mode can chain them. do_* functions are the interactive pickers.
 
 mktmp()  { mktemp "${TMPDIR:-/tmp}/tmux-cht.XXXXXX"; }
-notice() { { printf '\n  [%s]\n\n  Press enter...' "$*" >/dev/tty && IFS= read -r _ </dev/tty; } 2>/dev/null || printf 'tmux-cht: %s\n' "$*" >&2; }
-# ask PROMPT: read a line into REPLY. CHT_WORD is pre-filled (editable) once;
-# CHT_WORD is then cleared so it does not fill the next prompt too.
-ask() {
-  local word=$CHT_WORD; CHT_WORD=""
-  IFS= read -e -r -p "$1" -i "$word" REPLY </dev/tty >/dev/tty 2>&1 || REPLY=""
+# notice MSG: show MSG until enter or esc; without a terminal, print it.
+notice() {
+  local PICK_QUERY="" PICK_KEY="" PICK_ACCEPT=accept PICK_ARGS=(--header="$*" --no-info)
+  if { : >/dev/tty; } 2>/dev/null; then pick 'enter: back>' </dev/null || true
+  else printf 'tmux-cht: %s\n' "$*" >&2; fi
 }
 
-# show_dedoc DOCSET [QUERY...]: pick a page (all pages without QUERY), view it.
+# ask PROMPT: choose a line from stdin, or type other text, into REPLY. With
+# </dev/null it is a plain text prompt. Return 1 on esc. CHT_WORD is pre-filled
+# once and then cleared, so it does not fill the next prompt too. Typed words in
+# ARGS answer the prompt without showing it.
+ask() {
+  if [ "${#ARGS[@]}" -gt 0 ]; then REPLY="${ARGS[*]}"; ARGS=(); return 0; fi
+  local PICK_QUERY=$CHT_WORD PICK_ACCEPT=accept-or-print-query extra=("${PICK_ARGS[@]}")
+  local PICK_ARGS=("${extra[@]}" --bind alt-enter:print-query --no-info)
+  CHT_WORD=""; REPLY=""
+  REPLY=$(pick "$1")
+}
+
+# docset_versions NAME: local docsets called NAME or NAME~VERSION, newest first.
+docset_versions() {
+  { dedoc ls -l --porcelain 2>/dev/null || true; } \
+    | awk -v n="$1" '$0 == n || index($0, n "~") == 1' | sort -rV
+}
+
+# show_dedoc DOCSET: pick a page by name, view it. ctrl-g leaves the typed
+# query in CHT_RUN/grep and returns 1.
 show_dedoc() {
-  local docset=$1 page tmp PICK_QUERY=""; shift
-  [ "$#" -eq 0 ] && { PICK_QUERY=$CHT_WORD; CHT_WORD=""; }
-  page=$(dedoc ss "$docset" "$@" --porcelain 2>/dev/null | pick "${docset}>") || return 1
+  local docset=$1 page PICK_QUERY=$CHT_WORD PICK_KEY=page
+  local PICK_ARGS=(--header="ctrl-g: search the full text of $docset for your query"
+    --bind 'ctrl-g:execute-silent(printf %s {q} >"$CHT_RUN/grep")+abort')
+  CHT_WORD=""
+  page=$(dedoc ss "$docset" --porcelain 2>/dev/null | pick "${docset}>") || return 1
   open_dedoc "$docset" "$page"
+}
+
+# grep_dedoc DOCSET PATTERN: search the text of every page (regex, smart case),
+# pick a hit, view it at the first match. HTML tags are removed from the hits,
+# and hits that were only inside a tag are dropped.
+grep_dedoc() {
+  local docset=$1 hits line PICK_QUERY="" PICK_KEY=grep VIEW_FIND=$2
+  local PICK_ARGS=(--delimiter=$'\t' --header="full text of $docset   esc: page names")
+  hits=$(cd "$HOME/.dedoc/docsets/$docset" 2>/dev/null && rg --no-heading --with-filename --no-line-number \
+      --color=never --no-ignore --smart-case --only-matching --max-count 5 --sort path -g '*.html' \
+      -e ".{0,200}(?:$2).{0,200}" . 2>/dev/null | FIND=$2 perl -ne '
+    s/^\.\/(.*?)\.html:// or next; my $page = $1;
+    s/^[^<>]*>//; s/<[^>]*$//; s/<[^>]*>//g;
+    s/&lt;/</g; s/&gt;/>/g; s/&quot;/"/g; s/&\#39;/\x27/g; s/&amp;/&/g; s/\s+/ /g; s/^ | $//g;
+    print "$page\t$_\n" if /$ENV{FIND}/i && !$seen{"$page\t$_"}++') || hits=""
+  [ -n "$hits" ] || { notice "no text matches in $docset for: $2"; return 1; }
+  line=$(printf '%s\n' "$hits" | pick "$docset text: $2>") || return 1
+  open_dedoc "$docset" "${line%%$'\t'*}"
+}
+
+# browse_dedoc DOCSET [QUERY... | -g PATTERN...]: search one docset until esc.
+browse_dedoc() {
+  local docset=$1 pat; shift
+  if [ "${1:-}" = -g ]; then shift; printf '%s' "$*" >"$CHT_RUN/grep"
+  elif [ "$#" -gt 0 ]; then CHT_WORD="$*"; fi
+  while ! nav_set; do
+    if [ -f "$CHT_RUN/grep" ]; then
+      pat=$(cat "$CHT_RUN/grep"); rm -f "$CHT_RUN/grep"
+      while [ -n "$pat" ] && ! nav_set && grep_dedoc "$docset" "$pat"; do :; done
+      CHT_WORD=$pat   # keep the text in the page list
+    else
+      show_dedoc "$docset" || [ -f "$CHT_RUN/grep" ] || return 0
+    fi
+  done
 }
 
 # open_dedoc DOCSET PAGE: view one dedoc page (also used to reopen a record).
@@ -375,7 +549,7 @@ reopen() {
 
 # pick_records PROMPT FILE KEY ACTION: choose a record; KEY runs ACTION on it.
 pick_records() {
-  local self PICK_ARGS
+  local self PICK_ARGS PICK_QUERY=$CARRY PICK_KEY=$2
   self=$(printf '%q' "$SELF")
   PICK_ARGS=(--header="enter: open   $3: $4" --bind "$3:execute-silent($self --$4 {})+reload($self --list-$2)")
   [ -s "$(record_file "$2")" ] || { notice "no $2 yet"; return 1; }
@@ -387,13 +561,14 @@ record_file() { if [ "$1" = history ]; then printf '%s' "$HIST_FILE"; else print
 
 do_recent() {
   local line
-  line=$(pick_records 'recent>' history ctrl-b bookmark) || return 0
+  line=$(pick_records 'recent>' history ctrl-b bookmark) || return 1
+  rm -f "$CHT_RUN/history.pos"   # the opened doc moves to the top
   reopen "$line" || notice "could not open: $line"
 }
 
 do_bookmarks() {
   local line
-  line=$(pick_records 'bookmark>' bookmarks ctrl-d unbookmark) || return 0
+  line=$(pick_records 'bookmark>' bookmarks ctrl-d unbookmark) || return 1
   reopen "$line" || notice "could not open: $line"
 }
 
@@ -413,29 +588,32 @@ open_file() {
 
 # do_notes: fuzzy search every line of the files in NOTES_DIR.
 do_notes() {
-  local line PICK_QUERY=$CHT_WORD PICK_ARGS
+  local line PICK_QUERY=$CHT_WORD PICK_KEY=notes PICK_ARGS
   CHT_WORD=""
   mkdir -p "$NOTES_DIR" 2>/dev/null || true
   if [ -z "$(rg --files "$NOTES_DIR" 2>/dev/null | awk 'NR==1')" ]; then
-    notice "no notes yet: add files to $NOTES_DIR, or press s on a selection in a doc"; return 0
+    notice "no notes yet: add files to $NOTES_DIR, or press s on a selection in a doc"; return 1
   fi
   PICK_ARGS=(--delimiter=: --preview="$PREVIEW" --preview-window='right,60%,+{2}-5'
     --header="enter: open   folder: $NOTES_DIR")
-  line=$(cd "$NOTES_DIR" && rg --line-number --no-heading --color=never . 2>/dev/null | pick 'notes>') || return 0
+  line=$(cd "$NOTES_DIR" && rg --line-number --no-heading --color=never . 2>/dev/null | pick 'notes>') || return 1
   open_file note "$NOTES_DIR/${line%%:*}"
 }
 
 # do_wiki: keyword search (BM25) of the qmd index (llm-wiki, Obsidian, ...).
 do_wiki() {
-  local line hits PICK_ARGS
-  command -v qmd >/dev/null 2>&1 || { notice 'qmd is not installed'; return 0; }
-  ask 'wiki search: '; REPLY=${REPLY#"${REPLY%%[!-]*}"}; [ -n "$REPLY" ] || return 0
-  hits=$(qmd search "$REPLY" --format json --full-path -n 30 2>/dev/null \
+  local line hits query PICK_KEY=wiki PICK_ARGS=()
+  command -v qmd >/dev/null 2>&1 || { notice 'qmd is not installed'; return 1; }
+  ask 'wiki search>' </dev/null || return 1
+  query=${REPLY#"${REPLY%%[!-]*}"}; [ -n "$query" ] || return 0
+  hits=$(qmd search "$query" --format json --full-path -n 30 2>/dev/null \
     | jq -r '.[] | [.file, ((.line // 1) | tostring), (.title // "")] | @tsv' 2>/dev/null) || hits=""
-  [ -n "$hits" ] || { notice "no wiki results for: $REPLY"; return 0; }
+  [ -n "$hits" ] || { notice "no wiki results for: $query"; return 0; }
+  PICK_KEY=hits
   PICK_ARGS=(--delimiter=$'\t' '--with-nth=3,1' --preview="$PREVIEW" --preview-window='right,60%,+{2}-5')
-  line=$(printf '%s\n' "$hits" | pick 'wiki>') || return 0
-  open_file wiki "${line%%$'\t'*}"
+  while ! nav_set && line=$(printf '%s\n' "$hits" | pick "wiki: $query>"); do
+    open_file wiki "${line%%$'\t'*}" || notice "could not open: $line"
+  done
 }
 
 # ── examples and templates (x in a doc, or the "examples" source) ─────
@@ -444,6 +622,12 @@ do_wiki() {
 EX_PL=$(dirname "$SELF")/tmux-cht-ex.pl
 EX_PY=$(dirname "$SELF")/tmux-cht-pre.py
 TLDR_PAGES=$HOME/.tldrc/tldr/pages
+
+# tldr_names: every page name in the local tldr cache.
+tldr_names() {
+  local p
+  for p in common osx linux; do ls "$TLDR_PAGES/$p" 2>/dev/null; done | sed 's/\.md$//' | sort -u
+}
 
 # tldr_md PAGE DIR: print the path of the tldr page source; fetch it into DIR
 # if it is not in the local cache.
@@ -488,9 +672,9 @@ ex_list() {
 
 # ask_slot SLOT: read a value for one placeholder into REPLY; empty keeps it.
 # "a|b|c" is a choice; a path/to slot picks files under $PWD ("..." allows
-# several). Esc in a picker falls back to the text prompt.
+# several). Esc in a picker falls back to the text prompt; Esc there returns 1.
 ask_slot() {
-  local slot=$1 PICK_QUERY="" PICK_ARGS=() p
+  local slot=$1 NAV="" PICK_QUERY="" PICK_KEY="" PICK_ARGS=() p
   REPLY=""
   if [[ $slot =~ ^[^\ |]+(\|[^\ |]+)+$ ]]; then
     REPLY=$(tr '|' '\n' <<<"$slot" | pick "$slot>") && return 0
@@ -500,15 +684,18 @@ ask_slot() {
       | while IFS= read -r p; do printf '%q ' "$p"; done) || REPLY=""
     REPLY=${REPLY% }; [ -n "$REPLY" ] && return 0
   fi
-  ask "$slot: "
+  PICK_ARGS=(--header='enter: use this value (empty keeps the placeholder)   esc: cancel')
+  ask "$slot>" </dev/null
 }
 
-# fill_tpl FILE: ask for each placeholder of the template FILE; print the result.
+# fill_tpl FILE: ask for each placeholder of the template FILE; print the
+# result. Return 1 if a prompt is cancelled.
 fill_tpl() {
   local slot
   : >"$1.vals"
   while IFS= read -r slot; do
-    ask_slot "$slot"; printf '%s\n' "$REPLY" >>"$1.vals"
+    ask_slot "$slot" || return 1
+    printf '%s\n' "$REPLY" >>"$1.vals"
   done < <(perl "$EX_PL" slots "$1")
   perl "$EX_PL" fill "$1" "$1.vals"
 }
@@ -522,92 +709,167 @@ insert_text() {
 }
 
 # use_examples REC: pick an example of the doc REC. Enter fills a template and
-# inserts it; ctrl-y copies it. Return 0 only after an insert.
+# inserts it; ctrl-y copies it and stays. Return 0 only after an insert.
 use_examples() {
-  local dir out key line n rc=1 PICK_QUERY="" PICK_ARGS
-  dir=$(mktemp -d "${TMPDIR:-/tmp}/tmux-cht-ex.XXXXXX")
+  local dir out key line n rc=1 PICK_QUERY="" PICK_KEY=example PICK_ARGS
+  dir=$(mktemp -d "$CHT_RUN/ex.XXXXXX")
   ex_list "$dir" "$1" >"$dir/index" 2>/dev/null || true
-  if [ ! -s "$dir/index" ]; then rm -rf "$dir"; notice 'no examples in this doc'; return 1; fi
+  if [ ! -s "$dir/index" ]; then notice 'no examples in this doc'; return 1; fi
   PICK_ARGS=(--delimiter=$'\t' '--with-nth=3,4' --expect=ctrl-y --preview-window='down,40%,wrap'
     --preview="cat $(printf '%q' "$dir")/{1}" --header='enter: fill and insert   ctrl-y: copy')
-  if out=$(pick 'example>' <"$dir/index"); then
+  while [ "$rc" -ne 0 ] && ! nav_set && out=$(pick 'example>' <"$dir/index"); do
     key=${out%%$'\n'*}; line=${out#*$'\n'}; n=${line%%$'\t'*}
     CHT_WORD=""
     case $(cut -f2 <<<"$line"),$key in
-      tpl,ctrl-y) perl "$EX_PL" fill "$dir/$n" /dev/null ;;
-      tpl,*)      fill_tpl "$dir/$n" ;;
-      *)          cat "$dir/$n" ;;
-    esac >"$dir/text"
+      tpl,ctrl-y) perl "$EX_PL" fill "$dir/$n" /dev/null >"$dir/text" ;;
+      tpl,*)      fill_tpl "$dir/$n" >"$dir/text" || continue ;;
+      *)          cat "$dir/$n" >"$dir/text" ;;
+    esac
     if [ "$key" = ctrl-y ]; then
-      clip <"$dir/text"; tmux display-message -l 'tmux-cht: copied' 2>/dev/null || true
+      clip <"$dir/text"; add_clip "$CLIP_DIR" "$1" <"$dir/text" || true
+      PICK_ARGS+=(--header="copied: $(head -1 "$dir/text" | cut -c1-60)   (enter: fill and insert   ctrl-y: copy)")
     elif [ -z "${TMUX:-}" ]; then cat "$dir/text"; echo; rc=0
     else insert_text "$dir/text" && rc=0; fi
-  fi
-  rm -rf "$dir"; return "$rc"
+  done
+  return "$rc"
 }
 
 # do_examples: examples of a tldr page, or of all notes.
 do_examples() {
-  ask 'examples for (tldr command; empty: your notes): '
-  if [ -n "$REPLY" ]; then use_examples "$(rec tldr "$REPLY")" && exit 0
-  else use_examples notes && exit 0; fi
+  local PICK_KEY=examples
+  ask 'examples for>' < <(echo 'my-notes'; tldr_names) || return 1
+  case $REPLY in
+    '')       ;;
+    my-notes) use_examples notes && exit 0 ;;
+    *)        use_examples "$(rec tldr "$REPLY")" && exit 0 ;;
+  esac
   return 0
 }
 
-# examples_doc PANE: x in a doc pane. After an insert, close the doc; view()
-# sees @cht_close and closes the prefix i popup too.
-examples_doc() {
-  local r sess
-  r=$(doc_opt "$1" @cht_rec) && [ -n "$r" ] || { notice 'no examples for this doc'; return 0; }
+# use_clips: choose clips. Enter copies them to the clipboard and stays;
+# ctrl-o inserts them in the pane that opened tmux-cht. Return 0 only after an
+# insert.
+use_clips() {
+  local out key files self text PICK_QUERY=$CARRY PICK_KEY=clips PICK_ARGS help
+  [ -n "$(list_clips)" ] || { notice 'no clips yet: copy something in a doc (y, enter or the mouse)'; return 1; }
+  help='enter: copy   ctrl-o: insert in your pane   ctrl-t: mark several   ctrl-d: delete'
+  self="$(printf '%q' "$SELF") --clip-dir $(printf '%q' "$CLIP_DIR")"
+  text=$(mktemp "$CHT_RUN/clips.XXXXXX")
+  PICK_ARGS=(--multi --delimiter=$'\t' '--with-nth=2,3' --expect=ctrl-o --header="$help"
+    --preview='cat {1}' --preview-window='down,50%,wrap' --bind ctrl-t:toggle+down
+    --bind "ctrl-d:execute-silent($self --drop-clips {+1})+reload($self --list-clips)")
+  while ! nav_set && out=$(list_clips | pick 'clip>'); do
+    PICK_QUERY=""
+    key=${out%%$'\n'*}
+    mapfile -t files < <(tail -n +2 <<<"$out" | cut -f1)
+    [ -n "${files[0]:-}" ] || continue
+    awk 'FNR == 1 && NR > 1 { print "" } { print }' "${files[@]}" >"$text"
+    if [ "$key" = ctrl-o ]; then insert_text "$text" && return 0; continue; fi
+    printf '%s' "$(cat "$text")" | clip
+    PICK_ARGS+=(--header="copied: $(clip_line "$text")"$'\n'"$help")
+  done
+  return 1
+}
+
+do_clips() { use_clips && exit 0; return 1; }
+
+# clips_doc PANE: c in a doc pane.
+clips_doc() {
+  local NAV=""
+  CLIP_DIR=$(doc_opt "$1" @cht_clips) || { notice 'not a doc pane'; return 0; }
   ORIGIN_PANE=$(origin_of "$1") || ORIGIN_PANE=""
-  use_examples "$r" || return 0
+  use_clips || return 0
+  close_doc "$1"
+}
+
+# close_doc PANE: close the doc after an insert. view() sees @cht_close and
+# closes the prefix i popup too.
+close_doc() {
+  local sess
   sess=$(tmux display -p -t "$1" '#{session_name}' 2>/dev/null) || return 0
   [[ $sess == cht-doc-* ]] || return 0
   tmux set -g @cht_close "$sess"; tmux kill-pane -t "$1"
 }
 
+# examples_doc PANE: x in a doc pane.
+examples_doc() {
+  local r NAV=""
+  r=$(doc_opt "$1" @cht_rec) && [ -n "$r" ] || { notice 'no examples for this doc'; return 0; }
+  ORIGIN_PANE=$(origin_of "$1") || ORIGIN_PANE=""
+  CLIP_DIR=$(doc_opt "$1" @cht_clips) || CLIP_DIR=""
+  use_examples "$r" || return 0
+  close_doc "$1"
+}
+
 do_dedoc() {
   command -v dedoc >/dev/null 2>&1 \
-    || { notice 'dedoc not installed: cargo install dedoc; dedoc fetch; dedoc download <docset>'; return 0; }
-  local docsets docset
+    || { notice 'dedoc not installed: cargo install dedoc; dedoc fetch; dedoc download <docset>'; return 1; }
+  local docsets docset name versions words=("${ARGS[@]}") PICK_KEY=docset
+  ARGS=()
   docsets=$(dedoc ls -l --porcelain 2>/dev/null | order_docsets) || docsets=""
-  [ -n "$docsets" ] || { notice 'no local docsets: dedoc fetch; dedoc download <docset>'; return 0; }
-  while docset=$(printf '%s\n' "$docsets" | pick 'docset>'); do
-    while show_dedoc "$docset"; do :; done
+  [ -n "$docsets" ] || { notice 'no local docsets: dedoc fetch; dedoc download <docset>'; return 1; }
+  if [ "${#words[@]}" -gt 0 ]; then
+    name=${words[0]}; words=("${words[@]:1}")
+    if grep -qxF -- "$name~${words[0]:-}" <<<"$docsets"; then name="$name~${words[0]}"; words=("${words[@]:1}"); fi
+    versions=$(docset_versions "$name")
+    [ -n "$versions" ] || versions=$(awk -v n="$name" 'index($0, n) == 1' <<<"$docsets")
+    if [ -z "$versions" ]; then notice "no local docset for: $name   (dedoc download $name)"
+    elif [[ $versions != *$'\n'* ]]; then browse_dedoc "$versions" "${words[@]}"
+    else
+      while ! nav_set && docset=$(PICK_KEY=version; pick "$name version>" <<<"$versions"); do
+        browse_dedoc "$docset" "${words[@]}"; words=()
+      done
+    fi
+  fi
+  while ! nav_set && docset=$(printf '%s\n' "$docsets" | pick 'docset>'); do
+    browse_dedoc "$docset"
   done
+  return 1
 }
 
 do_chtsh() {
-  local choice
-  choice=$(pick 'cht.sh>' "${cht_topics[@]}") || return 0
+  local choice PICK_KEY=cht
+  ask 'cht.sh (topic, or topic and question)>' < <(printf '%s\n' "${cht_topics[@]}") || return 1
+  choice=$REPLY; [ -n "$choice" ] || return 0
   if contains_cht_topic "$choice"; then
-    ask "$choice query (enter for overview): "
-    [ -n "$REPLY" ] && choice="${choice}/${REPLY}"
+    PICK_KEY=""
+    ask "$choice question (empty: overview)>" </dev/null || return 0
+    [ -n "$REPLY" ] && choice="$choice $REPLY"
   fi
+  [[ $choice != *' '* ]] || choice="${choice%% *}/${choice#* }"
   show_chtsh "$choice" || notice "cht.sh failed or timed out (${CHT_TIMEOUT}s) for: $choice; try dedoc, tldr or man"
 }
 
 do_tldr() {
-  ask 'tldr command: '; [ -n "$REPLY" ] || return 0
+  local PICK_KEY=tldr
+  ask 'tldr>' < <(tldr_names) || return 1
+  [ -n "$REPLY" ] || return 0
   show_tldr "$REPLY" || notice "no tldr page for: $REPLY; try dedoc or man"
 }
 
+# man_names: every page in the man path, as "name(section)". man -k is not
+# used: on macOS it misses most system pages.
+man_names() {
+  local d
+  while IFS= read -r d; do ls "$d"/man[0-9]*/ 2>/dev/null; done < <(manpath 2>/dev/null | tr ':' '\n') \
+    | sed -nE 's/^(.+)\.([0-9][A-Za-z]*)(\.gz)?$/\1(\2)/p' | sort -u
+}
+
 do_man() {
-  ask 'man command (e.g. git-worktree, curl, 5 crontab): '; [ -n "$REPLY" ] || return 0
-  # shellcheck disable=SC2086
-  show_man $REPLY || notice "no man page for: $REPLY"
+  local PICK_KEY=man args
+  ask 'man (e.g. git-worktree, 5 crontab)>' < <(man_names) || return 1
+  if [[ $REPLY =~ ^(.+)\(([0-9][A-Za-z]*)\)$ ]]; then args=("${BASH_REMATCH[2]}" "${BASH_REMATCH[1]}")
+  else read -r -a args <<<"$REPLY"; fi
+  [ "${#args[@]}" -gt 0 ] || return 0
+  show_man "${args[@]}" || notice "no man page for: $REPLY"
 }
 
 # ── one-shot mode ─────────────────────────────────────────────────────
-# tmux-cht TOPIC [QUERY...]: try local sources first, cht.sh last.
-# Chain: dedoc docset named TOPIC -> go doc / pydoc -> tldr -> man -> cht.sh.
+# oneshot TOPIC [QUERY...]: text that names no source and no docset. Try local
+# sources first: go doc / pydoc -> tldr -> man -> cht.sh.
 oneshot() {
-  local topic=$1 docset; shift
+  local topic=$1; shift
   local query="$*"
-  if command -v dedoc >/dev/null 2>&1; then
-    docset=$(dedoc ls -l --porcelain 2>/dev/null | grep -m1 -E "^${topic}(~|$)" || true)
-    [ -n "$docset" ] && show_dedoc "$docset" "$@" && return 0
-  fi
   if [ -n "$query" ]; then
     case $topic in
       go)      show_godoc "$@" && return 0 ;;
@@ -621,40 +883,111 @@ oneshot() {
   notice "nothing found for: $topic${query:+ $query}"
 }
 
+# typed WORD...: set SRC and ARGS from typed words. WORD is a source, else a
+# local docset, else the start of a source name. Return 1 for other text.
+typed() {
+  local s
+  for s in "${sources[@]%% *}"; do
+    if [ "$s" = "$1" ]; then SRC=$s; ARGS=("${@:2}"); return 0; fi
+  done
+  if [ -n "$(docset_versions "$1")" ]; then SRC=dedoc; ARGS=("$@"); return 0; fi
+  for s in "${sources[@]%% *}"; do
+    if [[ $s == "$1"* ]]; then SRC=$s; ARGS=("${@:2}"); return 0; fi
+  done
+  return 1
+}
+
+# menu: choose a source, or type a command. Set SRC and ARGS; SRC stays empty
+# after a topic lookup. Return 1 on esc.
+menu() {
+  local line words
+  ARGS=()
+  line=$(PICK_KEY=menu; PICK_ACCEPT=accept-or-print-query
+    PICK_ARGS=(--header='or type: dedoc python json   python -g REGEX   tldr tar   man 5 crontab'
+      --bind alt-enter:print-query)
+    pick 'source>' "${sources[@]}") || return 1
+  read -r -a words < <(cat "$CHT_RUN/menu.q" 2>/dev/null; echo) || true
+  rm -f "$CHT_RUN/menu.q" "$CHT_RUN/menu.pos"
+  if [ "${#words[@]}" -gt 1 ] && typed "${words[@]}"; then return 0; fi
+  # A list line sets the source; other text (alt-enter, or no match) is typed.
+  if printf '%s\n' "${sources[@]}" | grep -xF -- "$line" >/dev/null; then SRC=${line%% *}; return 0; fi
+  read -r -a words <<<"$line"
+  [ "${#words[@]}" -gt 0 ] || return 0
+  typed "${words[@]}" || oneshot "${words[@]}"
+}
+
 # ── helper commands (called by the doc pane and by fzf key bindings) ──
+if [ "${1:-}" = --clip-dir ]; then CLIP_DIR=$2; shift 2; fi
 case ${1:-} in
-  --pager)          pager_pane "$2"; exit 0 ;;
+  --list-clips)     list_clips; exit 0 ;;
+  --drop-clips)     shift; drop_clips "$@"; exit 0 ;;
+  --clips-doc)      start_run; clips_doc "${2:-}"; exit 0 ;;
+  --pager)          pager_pane "$2" "${3:-}"; exit 0 ;;
   --list-history)   [ ! -f "$HIST_FILE" ] || newest_first "$HIST_FILE"; exit 0 ;;
   --list-bookmarks) [ ! -f "$BOOK_FILE" ] || cat "$BOOK_FILE"; exit 0 ;;
   --bookmark)       [ -z "${2:-}" ] || bookmark "$2"; exit 0 ;;
   --unbookmark)     [ -z "${2:-}" ] || unbookmark "$2"; exit 0 ;;
-  --yank)           clip; exit 0 ;;
+  --yank)           yank_doc "${2:-}" "${3:-}"; exit 0 ;;
   --send-doc)       send_doc "${2:-}" "${3:-}"; exit 0 ;;
   --bookmark-doc)   bookmark_doc "${2:-}" "${3:-}"; exit 0 ;;
   --split-doc)      split_doc "${2:-}" "${3:-}"; exit 0 ;;
   --save-doc)       save_doc "${2:-}" "${3:-}"; exit 0 ;;
-  --examples-doc)   load_context; examples_doc "${2:-}"; exit 0 ;;
+  --examples-doc)   start_run; load_context; examples_doc "${2:-}"; exit 0 ;;
 esac
 
+start_run
 load_context
 
-if [ "$#" -gt 0 ]; then
-  oneshot "$@"
-  exit 0
-fi
-
 # ── interactive loop ──────────────────────────────────────────────────
+# SRC is the open source; empty means the source menu. A do_* function returns
+# 0 to stay in its source (after a doc closes) and 1 to go back to the menu.
+SRC=""
+if [ "$#" -gt 0 ] && ! typed "$@"; then oneshot "$@"; exit 0; fi
+
+# apply_nav: act on tab, shift-tab or ctrl-q from the last picker. CARRY is the
+# query that moves to the next source.
+apply_nav() {
+  local nav i cur=-1 n=${#sources[@]}
+  nav_set || { CARRY=""; return 0; }
+  nav=$(cat "$CHT_RUN/nav"); CARRY=$(cat "$CHT_RUN/carry" 2>/dev/null) || CARRY=""
+  rm -rf "${CHT_RUN:?}"/*
+  [ "$nav" != quit ] || exit 0
+  [ -z "$CARRY" ] || CHT_WORD=$CARRY
+  for i in "${!sources[@]}"; do [ "${sources[i]%% *}" = "$SRC" ] && cur=$i; done
+  if [ "$nav" = next ]; then cur=$(( (cur + 1) % n ))
+  else cur=$(( cur <= 0 ? n - 1 : cur - 1 )); fi
+  SRC=${sources[cur]%% *}
+}
+
 while true; do
-  src=$(pick 'source>' "${sources[@]}") || break
-  case ${src%% *} in
+  if [ -z "$SRC" ]; then
+    if ! menu; then
+      if nav_set; then apply_nav; continue; else break; fi
+    fi
+    # After a topic lookup, tab in the doc can still ask for another source.
+    [ -n "$SRC" ] || { apply_nav; continue; }
+  fi
+  # Sources with a list use the typed words as the start query.
+  if [ "${#ARGS[@]}" -gt 0 ]; then
+    case $SRC in
+      recent|bookmarks|clips) CARRY="${ARGS[*]}"; ARGS=() ;;
+      notes)                  CHT_WORD="${ARGS[*]}"; ARGS=() ;;
+    esac
+  fi
+  stay=1
+  case $SRC in
     recent)    do_recent ;;
     bookmarks) do_bookmarks ;;
-    notes)     do_notes ;;
+    clips)     do_clips ;;
     examples)  do_examples ;;
+    notes)     do_notes ;;
     wiki)      do_wiki ;;
-    dedoc)  do_dedoc ;;
-    tldr)   do_tldr ;;
-    man)    do_man ;;
-    cht.sh) do_chtsh ;;
-  esac
+    dedoc)     do_dedoc ;;
+    tldr)      do_tldr ;;
+    man)       do_man ;;
+    cht.sh)    do_chtsh ;;
+  esac || stay=""
+  if nav_set; then apply_nav; continue; fi
+  CARRY=""
+  [ -n "$stay" ] || SRC=""
 done
