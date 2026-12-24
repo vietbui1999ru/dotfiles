@@ -84,7 +84,8 @@ PENDING_REC=""
 
 # Notes (your own cheat sheets): plain text or markdown files.
 NOTES_DIR=${TMUX_CHT_NOTES:-$HOME/cheatsheet}
-SELF=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")
+# The command in PATH is a symlink; the helper scripts are beside the real file.
+SELF=$(realpath "${BASH_SOURCE[0]}")
 
 # ── helpers ───────────────────────────────────────────────────────────
 # pick PROMPT [ITEM...]: choose one item; with no items, read them from stdin.
