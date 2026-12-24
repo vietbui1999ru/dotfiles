@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # tmux-cht: look up docs from tmux (prefix i opens it in a popup).
 #
+# prefix i again hides the popup. The next prefix i shows it as you left it.
+# Each tmux session has its own hidden tmux-cht (see open_pop). To end it, use
+# ctrl-q or esc in the source menu.
+#
 # Sources: recent, bookmarks, clips, examples, notes, wiki (qmd), dedoc, tldr, man, cht.sh.
 #
 # Type a command in the source menu, or as arguments (tmux-cht dedoc python):
@@ -108,7 +112,11 @@ VIEW_FIND=""
 VIEW_SRC=""
 ARGS=()
 export CHT_RUN=""
-start_run() { CHT_RUN=$(mktemp -d "${TMPDIR:-/tmp}/tmux-cht-run.XXXXXX"); trap 'rm -rf "$CHT_RUN"' EXIT; trap : INT; }
+# CHT_POP: the hidden session that this run lives in (--pop); empty elsewhere.
+CHT_POP=""
+# end_doc: when a hidden run ends, also end the doc session that it opened.
+end_doc() { [ -z "$CHT_POP" ] || tmux kill-session -t "=cht-doc-$$" 2>/dev/null || true; }
+start_run() { CHT_RUN=$(mktemp -d "${TMPDIR:-/tmp}/tmux-cht-run.XXXXXX"); trap 'rm -rf "$CHT_RUN"; end_doc' EXIT; trap : INT; }
 
 # fzf bindings: go ACTION-NAME writes the name and the query, then leaves fzf.
 nav_bind() { printf '%s:execute-silent(echo %s >"$CHT_RUN/nav"; printf %%s {q} >"$CHT_RUN/carry")+abort' "$1" "$2"; }
@@ -159,8 +167,10 @@ render() {
 # copy-mode does not work in a popup, so the doc pane lives in a small
 # detached session, and a nested client attaches to it here. Leaving
 # copy-mode (q) ends that session and returns to the picker. If S moved the
-# doc pane beside the code, the popup closes. After a detach (prefix d), the
-# session is still there: end it and return to the picker. Outside tmux, print FILE.
+# doc pane beside the code, the popup closes. If this client detaches, the
+# session is still there: end it and return to the picker. prefix i and prefix d
+# detach the client of the hidden session around it, so the doc stays open.
+# Outside tmux, print FILE.
 # Doc data is stored as pane options, so it moves with the pane.
 view() {
   local file=$1 old name nav rows cols pane sess="cht-doc-$$" socket=${TMUX:-}; socket=${socket%%,*}
@@ -180,6 +190,7 @@ view() {
   tmux set -p -t "$pane" @cht_doc 1
   tmux set -p -t "$pane" @cht_rec "$PENDING_REC"
   tmux set -p -t "$pane" @cht_origin "$ORIGIN_PANE"
+  tmux set -p -t "$pane" @cht_pop "$CHT_POP"
   tmux set -p -t "$pane" @cht_notes "$NOTES_DIR"
   tmux set -p -t "$pane" @cht_clips "$CLIP_DIR"
   tmux set -gu @cht_nav 2>/dev/null || true
@@ -294,10 +305,16 @@ doc_opt() {
   tmux show -p -t "$1" -v "$2" 2>/dev/null
 }
 
-# origin_of PANE: print the pane that opened tmux-cht, if it still exists.
+# pop_origin SESSION: print the pane that last opened the hidden session.
+pop_origin() { tmux show -qv -t "=$1:" @cht_from 2>/dev/null; }
+
+# origin_of PANE: print the pane that opened tmux-cht, if it still exists. In a
+# hidden session, that is the pane of the last prefix i.
 origin_of() {
-  local o
+  local o pop
   o=$(doc_opt "$1" @cht_origin) || return 1
+  pop=$(doc_opt "$1" @cht_pop) || pop=""
+  [ -z "$pop" ] || o=$(pop_origin "$pop") || return 1
   [[ $o =~ ^%[0-9]+$ ]] && pane_alive "$o" && printf '%s' "$o"
 }
 
@@ -335,10 +352,13 @@ save_doc() {
 
 # split_doc PANE CLIENT: move the doc pane beside the pane that opened
 # tmux-cht (S). The doc session is then empty, so tmux ends it and the popup
-# closes. The doc stays in copy-mode; q closes it.
+# closes. The doc stays in copy-mode; q closes it. From then on the doc belongs
+# to that pane, not to the hidden session.
 split_doc() {
   local o
   o=$(origin_of "$1") || { say "$2" 'no pane to open beside'; return 0; }
+  tmux set -p -t "$1" @cht_origin "$o"
+  tmux set -p -u -t "$1" @cht_pop
   tmux join-pane -h -l 45% -s "$1" -t "$o"
 }
 
@@ -377,11 +397,18 @@ ORIGIN_PANE=""
 CHT_WORD=""
 CARRY=""
 WORD_MAX_AGE=300
+# In a hidden session, the pane and its folder come from the last prefix i.
 load_context() {
   [ -n "${TMUX:-}" ] || return 0
-  local created
-  ORIGIN_PANE=$(tmux display -p '#{pane_id}' 2>/dev/null) || ORIGIN_PANE=""
+  local created dir
+  CHT_WORD=""
+  if [ -n "$CHT_POP" ]; then ORIGIN_PANE=$(pop_origin "$CHT_POP") || ORIGIN_PANE=""
+  else ORIGIN_PANE=$(tmux display -p '#{pane_id}' 2>/dev/null) || ORIGIN_PANE=""; fi
   [[ $ORIGIN_PANE =~ ^%[0-9]+$ ]] || ORIGIN_PANE=""
+  if [ -n "$CHT_POP" ] && [ -n "$ORIGIN_PANE" ]; then
+    dir=$(tmux display -p -t "$ORIGIN_PANE" '#{pane_current_path}' 2>/dev/null) || dir=""
+    [ ! -d "$dir" ] || cd -- "$dir" || true
+  fi
   created=$(tmux list-buffers -F '#{buffer_created}' 2>/dev/null | awk 'NR==1') || created=""
   [[ $created =~ ^[0-9]+$ ]] && [ $(( $(date +%s) - created )) -le "$WORD_MAX_AGE" ] || return 0
   CHT_WORD=$(tmux show-buffer 2>/dev/null | awk 'NR==1 && match($0, /[A-Za-z0-9_.:\/-]+/) {
@@ -724,6 +751,7 @@ fill_tpl() {
 # insert_text FILE: paste FILE into ORIGIN_PANE with bracketed paste and no
 # final newline, so a shell holds it for editing and does not run it.
 insert_text() {
+  [ -z "$CHT_POP" ] || ORIGIN_PANE=$(pop_origin "$CHT_POP") || ORIGIN_PANE=""
   [ -n "$ORIGIN_PANE" ] || { notice 'no pane to insert into'; return 1; }
   printf '%s' "$(cat "$1")" | tmux load-buffer -b cht-insert - \
     && tmux paste-buffer -p -d -b cht-insert -t "$ORIGIN_PANE"
@@ -937,9 +965,51 @@ menu() {
   typed "${words[@]}" || oneshot "${words[@]}"
 }
 
+# ── hidden session (prefix i shows and hides it) ──────────────────────
+# sweep_pops: end the hidden sessions whose tmux session is gone, and the empty
+# copies that tmux-resurrect restores (these have no @cht_* options).
+sweep_pops() {
+  local line name
+  while read -r line; do
+    name=${line%% *}
+    case $line in
+      cht-pop-*' from') tmux has-session -t "\$${name#cht-pop-}" 2>/dev/null && continue ;;
+      cht-pop-*|cht-doc-*' none') ;;
+      *) continue ;;
+    esac
+    tmux kill-session -t "=$name" 2>/dev/null || true
+  done < <(tmux list-sessions -F '#{session_name} #{?@cht_from,from,#{?@cht_doc,doc,none}}' 2>/dev/null)
+}
+
+# open_pop: runs in the popup. Attach to the hidden session of the current tmux
+# session; start it if there is none. The key table "cht" is empty, so the root
+# key bindings do not take keys from fzf. The prefix still works.
+open_pop() {
+  local from sid pop rows cols
+  [ -n "${TMUX:-}" ] || { echo 'tmux-cht --toggle needs tmux' >&2; return 1; }
+  read -r from sid < <(tmux display -p '#{pane_id} #{session_id}')
+  pop=cht-pop-${sid#\$}
+  sweep_pops
+  if tmux has-session -t "=$pop" 2>/dev/null; then
+    tmux set -t "=$pop:" @cht_from "$from"
+  else
+    read -r rows cols < <(stty size </dev/tty)
+    # One command list: the options are set before the new run reads them.
+    tmux new-session -d -s "$pop" -c "$PWD" -x "$cols" -y "$rows" \
+      "$(printf '%q --pop %q' "$SELF" "$pop")" \; \
+      set -t "=$pop:" @cht_from "$from" \; \
+      set -t "=$pop:" status off \; \
+      set -t "=$pop:" key-table cht \; \
+      set -w -t "=$pop:" pane-border-status off
+  fi
+  env -u TMUX tmux -S "${TMUX%%,*}" attach -t "=$pop" >/dev/null 2>&1 || true
+}
+
 # ── helper commands (called by the doc pane and by fzf key bindings) ──
 if [ "${1:-}" = --clip-dir ]; then CLIP_DIR=$2; shift 2; fi
+if [ "${1:-}" = --pop ]; then CHT_POP=$2; shift 2; fi
 case ${1:-} in
+  --toggle)         open_pop; exit 0 ;;
   --list-clips)     list_clips; exit 0 ;;
   --drop-clips)     shift; drop_clips "$@"; exit 0 ;;
   --clips-doc)      start_run; clips_doc "${2:-}"; exit 0 ;;
@@ -985,6 +1055,8 @@ while true; do
     if ! menu; then
       if nav_set; then apply_nav; continue; else break; fi
     fi
+    # The popup can be hidden while the menu waits: read the context again.
+    [ -z "$CHT_POP" ] || load_context
     # After a topic lookup, tab in the doc can still ask for another source.
     [ -n "$SRC" ] || { apply_nav; continue; }
   fi
