@@ -57,7 +57,6 @@ alias inbox=' cd "/Volumes/100.100.100.100/buiquocviet99@gmail.com/proxmox/inbox
 if [[ $OSTYPE == darwin* ]]; then
   alias xcode="open -a Xcode"
   alias studio="open -a 'Android Studio.app'"
-  alias sbrld="brew services reload sketchybar"
   alias s="kitten ssh"
   alias syncth="open http://127.0.0.1:8384/"
 fi

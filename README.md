@@ -66,7 +66,7 @@ checked out.
 
 ## Updating
 
-After editing or adding a package, re-run `./scripts/restow.sh`. It is idempotent and is the source of truth for the packages it manages: `zsh starship mise nvim tmux tmuxinator kitty git jj herdr herdr-app` from the repo root, then `zsh claude opencode pi codex herdr-app` from `GenAI/`. Packages not in that list (`omniwm`, `aerospace`, `sketchybar`, `mouseless`, `GenAI/launchd`, `i3`) are stowed by hand where used, and `i3` is applied by Ansible on Linux. Back up an existing live config before the first stow of a package.
+After editing or adding a package, re-run `./scripts/restow.sh`. It is idempotent and is the source of truth for the packages it manages: `zsh starship mise nvim tmux tmuxinator kitty git jj herdr herdr-app` from the repo root, then `zsh claude opencode pi codex herdr-app` from `GenAI/`. Packages not in that list (`omniwm`, `mouseless`, `GenAI/launchd`, `i3`) are stowed by hand where used, and `i3` is applied by Ansible on Linux. Back up an existing live config before the first stow of a package.
 
 Upgrade mise-managed tools with `mise up`, not `brew upgrade`. Machine-local shell overrides go in `~/.zshrc.local` (untracked). To refresh the wiki submodule pin: `git submodule update --remote GenAI/repos/llm-wiki`.
 
@@ -76,6 +76,6 @@ Upgrade mise-managed tools with `mise up`, not `brew upgrade`. Machine-local she
 - Editor: Neovim
 - Version control: git, jj (default VCS), `gh` with `gh-stack`
 - Tooling: mise for CLIs and runtimes, Homebrew for the rest
-- macOS desktop: OmniWM (`omniwm/`, keys in `omniwm/.config/omniwm/README.md`), mouseless; AeroSpace and sketchybar are kept for rollback but do not start. Linux desktop: i3
+- macOS desktop: OmniWM (`omniwm/`, keys in `omniwm/.config/omniwm/README.md`), mouseless. Linux desktop: i3
 - AI setup: `GenAI/`, see its README
 - Docs: workflows in `docs/workflows/`, plans in `docs/plans/` and `docs/superpowers/`

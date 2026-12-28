@@ -1,6 +1,6 @@
 # OmniWM
 
-OmniWM replaces AeroSpace on macOS. The keys below come from the live `~/.aerospace.toml`. The repo copy `aerospace/.aerospace.toml` is older and uses other keys.
+OmniWM replaces AeroSpace on macOS. The keys below come from the AeroSpace config it replaced.
 
 ## Files
 
@@ -82,9 +82,8 @@ Your Option keys also hide these defaults: Focus previous window (Option+Tab), T
 
 ## Install
 
-1. Quit AeroSpace. It no longer starts at login.
-2. Back up `~/.config/omniwm/settings.luau` and `~/.config/omniwm/shell/shell.luau`.
-3. Remove those two files.
-4. Run `stow -d ~/dotfiles -t ~ omniwm`.
-5. In OmniWM Settings, turn on Start at Login.
-6. Give OmniWM the Input Monitoring permission. The service mode needs it.
+1. Back up `~/.config/omniwm/settings.luau` and `~/.config/omniwm/shell/shell.luau`.
+2. Remove those two files.
+3. Run `stow -d ~/dotfiles -t ~ omniwm`.
+4. In OmniWM Settings, turn on Start at Login.
+5. Give OmniWM the Input Monitoring permission. The service mode needs it.
