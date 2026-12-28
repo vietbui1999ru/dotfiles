@@ -6,6 +6,7 @@
 go = "1.27.4"
 node = "lts"
 bun = "latest"  # package manager for node tools; node stays the runtime
+pnpm = "latest"
 uv = "latest"
 
 # Git forges
@@ -31,6 +32,7 @@ jj = "latest"
 fzf = "latest"
 zoxide = "latest"
 rtk = "latest"
+sd = "latest"
 
 # Utilities
 jq = "latest"
