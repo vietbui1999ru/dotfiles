@@ -16,7 +16,7 @@ SCRIPTS = Path(__file__).resolve().parent.parent
 ROOT = SCRIPTS.parent
 HOOK_SRC = SCRIPTS / "hooks" / "reference-transaction"
 LINKER = SCRIPTS / "link-git-hooks"
-BASH_HOOK = ROOT / "claude" / ".claude" / "hooks" / "enforce-bash-safety.sh"
+BASH_HOOK = ROOT / "GenAI" / "claude" / ".claude" / "hooks" / "enforce-bash-safety.sh"
 GITC = ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
 ZERO = "0" * 40
 
@@ -157,7 +157,7 @@ class ReferenceTransactionCases(Fixture):
         msg = self.tmp / "msg"
         msg.write_text("funnel commit\n")
         (self.wt / "e.txt").write_text("e")
-        r = subprocess.run([str(SCRIPTS / "commit-funnel"), "--worktree", str(self.wt),
+        r = subprocess.run([str(ROOT / "GenAI" / "scripts" / "commit-funnel"), "--worktree", str(self.wt),
                             "-F", str(msg), "e.txt"], cwd=self.wt, env=self.env,
                            capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr + r.stdout)

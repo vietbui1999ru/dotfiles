@@ -35,14 +35,14 @@
     cmd: "{{ ansible_env.HOME }}/dotfiles/scripts/bootstrap-dirs.sh"
   changed_when: false
 
-# bootstrap-dirs.sh renders opencode.json as a real file when it is absent, which
+# bootstrap-genai.sh renders opencode.json as a real file when it is absent, which
 # blocks stowing the opencode package on a fresh box. The Mac links the template
 # instead, so move the rendered copy aside (never delete it) and let stow link it.
 - name: Check for a rendered opencode.json
   ansible.builtin.stat:
     path: "{{ ansible_env.HOME }}/.config/opencode/opencode.json"
   register: dotfiles_opencode_json
-  when: "'opencode' in dotfiles_stow_packages"
+  when: "'opencode' in dotfiles_genai_stow_packages"
 
 - name: Move the rendered opencode.json aside so stow can link the template
   ansible.builtin.command: >-
@@ -50,7 +50,7 @@
     {{ ansible_env.HOME }}/.config/opencode/opencode.json.pre-stow
   changed_when: true
   when:
-    - "'opencode' in dotfiles_stow_packages"
+    - "'opencode' in dotfiles_genai_stow_packages"
     - dotfiles_opencode_json.stat.exists | default(false)
     - dotfiles_opencode_json.stat.isreg | default(false)
 
@@ -65,7 +65,7 @@
   when: "'herdr' in dotfiles_stow_packages"
 
 # The Mac links ~/.claude/settings.json to the repo file. Linux renders its own copy
-# (scripts/claude-settings-render), so the stow of the claude package must skip it
+# (GenAI/scripts/claude-settings-render), so the stow of the claude package must skip it
 # and ~/.claude must be a real folder for the rendered file to live in.
 - name: Ensure ~/.claude is a real directory before stowing
   ansible.builtin.file:
@@ -74,7 +74,7 @@
     mode: "0755"
   when:
     - ansible_os_family != 'Darwin'
-    - "'claude' in dotfiles_stow_packages"
+    - "'claude' in dotfiles_genai_stow_packages"
 
 - name: Stat ~/.claude/settings.json
   ansible.builtin.stat:
@@ -82,7 +82,7 @@
   register: dotfiles_claude_settings
   when:
     - ansible_os_family != 'Darwin'
-    - "'claude' in dotfiles_stow_packages"
+    - "'claude' in dotfiles_genai_stow_packages"
 
 - name: Remove the stowed ~/.claude/settings.json link before rendering
   ansible.builtin.file:
@@ -90,25 +90,69 @@
     state: absent
   when:
     - ansible_os_family != 'Darwin'
-    - "'claude' in dotfiles_stow_packages"
+    - "'claude' in dotfiles_genai_stow_packages"
     - dotfiles_claude_settings.stat.islnk | default(false)
 
-- name: Stow all packages
-  vars:
-    # Only skip ~/.claude/settings.json, not claude/.claude/templates/hooks/settings.json.
-    # Checked with `stow -n -v` on macOS only: re-check before first use on a Linux box.
-    dotfiles_stow_ignore: "{{ '--ignore=\\.claude/settings\\.json' if (item == 'claude' and ansible_os_family != 'Darwin') else '' }}"
+# zsh is stowed from two folders (zsh/ and GenAI/zsh/), so ~/.zsh must be a real
+# folder. A link into the repo from an earlier run goes first.
+- name: Stat ~/.zsh
+  ansible.builtin.stat:
+    path: "{{ ansible_env.HOME }}/.zsh"
+  register: dotfiles_zsh_dir
+
+- name: Remove a stowed ~/.zsh folder link
+  ansible.builtin.file:
+    path: "{{ ansible_env.HOME }}/.zsh"
+    state: absent
+  when: dotfiles_zsh_dir.stat.islnk | default(false)
+
+- name: Ensure ~/.zsh is a real directory before stowing
+  ansible.builtin.file:
+    path: "{{ ansible_env.HOME }}/.zsh"
+    state: directory
+    mode: "0755"
+
+- name: Check for the GenAI folder
+  ansible.builtin.stat:
+    path: "{{ ansible_env.HOME }}/dotfiles/GenAI"
+  register: dotfiles_genai_dir
+
+# GenAI/ is inside the system stow folder, so a restow of zsh would take GenAI's
+# links in ~/.zsh for its own and fail on them. Take them out first.
+- name: Unstow the GenAI zsh package before restowing zsh
   ansible.builtin.shell: |
     cd {{ ansible_env.HOME }}/dotfiles
-    stow --target="{{ ansible_env.HOME }}" {{ dotfiles_stow_ignore }} --restow {{ item }}
+    stow -d GenAI --target="{{ ansible_env.HOME }}" -D zsh
+  changed_when: false
+  when:
+    - dotfiles_genai_dir.stat.exists
+    - "'zsh' in dotfiles_genai_stow_packages"
+
+- name: Stow the system packages
+  ansible.builtin.shell: |
+    cd {{ ansible_env.HOME }}/dotfiles
+    stow --target="{{ ansible_env.HOME }}" --restow {{ item }}
   loop: "{{ dotfiles_stow_packages }}"
   register: dotfiles_stow_result
   changed_when: dotfiles_stow_result.stdout != ""
 
+- name: Stow the GenAI packages
+  vars:
+    # Only skip ~/.claude/settings.json, not GenAI/claude/.claude/templates/hooks/settings.json.
+    # Checked with `stow -n -v` on macOS only: re-check before first use on a Linux box.
+    dotfiles_stow_ignore: "{{ '--ignore=\\.claude/settings\\.json' if (item == 'claude' and ansible_os_family != 'Darwin') else '' }}"
+  ansible.builtin.shell: |
+    cd {{ ansible_env.HOME }}/dotfiles
+    stow -d GenAI --target="{{ ansible_env.HOME }}" {{ dotfiles_stow_ignore }} --restow {{ item }}
+  loop: "{{ dotfiles_genai_stow_packages }}"
+  register: dotfiles_genai_stow_result
+  changed_when: dotfiles_genai_stow_result.stdout != ""
+  when: dotfiles_genai_dir.stat.exists
+
 - name: Render the Linux ~/.claude/settings.json from the repo file
   ansible.builtin.command:
-    cmd: "{{ ansible_env.HOME }}/dotfiles/scripts/claude-settings-render"
+    cmd: "{{ ansible_env.HOME }}/dotfiles/GenAI/scripts/claude-settings-render"
   changed_when: false
   when:
     - ansible_os_family != 'Darwin'
-    - "'claude' in dotfiles_stow_packages"
+    - "'claude' in dotfiles_genai_stow_packages"

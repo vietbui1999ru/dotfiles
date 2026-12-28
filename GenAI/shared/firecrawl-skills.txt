@@ -1,0 +1,10 @@
+# Firecrawl skills to keep (one per line). GenAI/scripts/firecrawl-setup.sh prunes every other
+# firecrawl* skill that `firecrawl init` installs, moving it to ~/.agents/skills-disabled/.
+# Add a name here and re-run bootstrap to bring one back; the rest are reversible, not deleted.
+#
+# Lean kit (2026-11-03): only the base skill. Over 47 days of transcripts it was the only
+# firecrawl skill invoked, and the other 14 cost about 4.5 KB of skill descriptions in every
+# session. Candidates to restore if a need shows up: firecrawl-search, firecrawl-scrape,
+# firecrawl-interact, firecrawl-developer-index, firecrawl-deep-research.
+
+firecrawl

@@ -103,9 +103,9 @@ run_one() {
 run_shell() {
 	local f="$1" first
 	case $f in
-		scripts/jw.test.sh|claude/.claude/hooks/tests/jj-colocate-worktree.test.sh)
+		GenAI/scripts/jw.test.sh|GenAI/claude/.claude/hooks/tests/jj-colocate-worktree.test.sh)
 			command -v jj >/dev/null || { echo "SKIP|$f|jj not installed"; return; } ;;
-		claude/.claude/hooks/tests/design-on-write.test.sh|scripts/tests/skill-vendor.test.sh)
+		GenAI/claude/.claude/hooks/tests/design-on-write.test.sh|GenAI/scripts/tests/skill-vendor.test.sh)
 			echo "SKIP|$f|needs arguments; not a standalone test"; return ;;
 	esac
 	if [[ -x $f ]]; then run_one "$f" "$f"; return; fi
@@ -113,30 +113,30 @@ run_shell() {
 	if [[ $first == *zsh* ]]; then run_one "$f" zsh "$f"; else run_one "$f" bash "$f"; fi
 }
 cd "$HOME/dotfiles" || exit 1
-for f in scripts/*.test.mjs; do
+for f in scripts/*.test.mjs GenAI/scripts/*.test.mjs; do
 	[[ -e $f ]] || continue
 	case $f in
-		scripts/pi-outcome.test.mjs)
+		GenAI/scripts/pi-outcome.test.mjs)
 			command -v bun >/dev/null || { echo "SKIP|$f|bun not installed"; continue; } ;;
-		scripts/pi-view-app.test.mjs)
+		GenAI/scripts/pi-view-app.test.mjs)
 			command -v pi >/dev/null || { echo "SKIP|$f|pi not installed"; continue; } ;;
 	esac
 	run_one "$f" node --test "$f"
 done
-for f in scripts/tests/test_*.py; do
+for f in scripts/tests/test_*.py GenAI/scripts/tests/test_*.py; do
 	[[ -e $f ]] || continue
 	case $f in
-		scripts/tests/test_pi_view_provenance.py|scripts/tests/test_pi_view_secrets.py)
+		GenAI/scripts/tests/test_pi_view_provenance.py|GenAI/scripts/tests/test_pi_view_secrets.py)
 			echo "SKIP|$f|needs the pi-sandbox Linux opt-in (~/.config/pi-sandbox/linux-open)"
 			continue ;;
-		scripts/tests/test_commit_funnel.py)
+		GenAI/scripts/tests/test_commit_funnel.py)
 			command -v jj >/dev/null || { echo "SKIP|$f|jj not installed (9 of its 32 cases need jj)"; continue; } ;;
 	esac
 	run_one "$f" python3 "$f"
 done
-[[ -e scripts/jw.test.sh ]] && run_shell scripts/jw.test.sh
-for f in scripts/tests/*.test.sh; do [[ -e $f ]] && run_shell "$f"; done
-for f in claude/.claude/hooks/tests/*.test.sh; do [[ -e $f ]] && run_shell "$f"; done
+[[ -e GenAI/scripts/jw.test.sh ]] && run_shell GenAI/scripts/jw.test.sh
+for f in GenAI/scripts/tests/*.test.sh; do [[ -e $f ]] && run_shell "$f"; done
+for f in GenAI/claude/.claude/hooks/tests/*.test.sh; do [[ -e $f ]] && run_shell "$f"; done
 EOS
 )
 
@@ -204,13 +204,13 @@ cd "$HOME/dotfiles" || exit 1
 H="$HOME"
 emit() { printf 'RESULT|%s|%s|%s\n' "$1" "$2" "$3"; }
 
-# (a) stow must not link claude/.claude/settings.json; must link the template (or its parent).
+# (a) stow must not link GenAI/claude/.claude/settings.json; must link the template (or its parent).
 # ~/.claude must exist first, or stow folds the whole folder into one link.
 if ! command -v stow >/dev/null; then
 	emit stow SKIP "stow not installed"
 else
 	mkdir -p "$H/.claude"
-	out=$(stow -n -v --target="$H" --ignore='\.claude/settings\.json' claude 2>&1)
+	out=$(stow -n -v -d GenAI --target="$H" --ignore='\.claude/settings\.json' claude 2>&1)
 	head5=$(printf '%s\n' "$out" | head -n 5 | tr '\n' ' ')
 	if printf '%s\n' "$out" | grep -qE 'LINK: \.claude/settings\.json( |$)'; then
 		emit stow-settings-skipped FAIL "stow still links .claude/settings.json; first lines: $head5"
@@ -222,20 +222,20 @@ else
 fi
 
 # (b) claude-settings-render.
-if [[ ! -x scripts/claude-settings-render ]]; then
-	emit claude-settings-render SKIP "scripts/claude-settings-render not on lx-all (branch fix/lx-settings not merged)"
+if [[ ! -x GenAI/scripts/claude-settings-render ]]; then
+	emit claude-settings-render SKIP "GenAI/scripts/claude-settings-render not on lx-all (branch fix/lx-settings not merged)"
 else
-	if scripts/claude-settings-render >/dev/null 2>&1 && [[ -f $H/.claude/settings.json ]]; then
-		bad=$(jq -r --arg prefix "$H/dotfiles/scripts/" '.sandbox.excludedCommands[]? | select(startswith($prefix) | not)' "$H/.claude/settings.json")
+	if GenAI/scripts/claude-settings-render >/dev/null 2>&1 && [[ -f $H/.claude/settings.json ]]; then
+		bad=$(jq -r --arg prefix "$H/dotfiles/GenAI/scripts/" '.sandbox.excludedCommands[]? | select(startswith($prefix) | not)' "$H/.claude/settings.json")
 		uv=$(jq -r '(.sandbox.filesystem.allowWrite // .sandbox.allowWrite // [])[] | select(. == "~/.cache/uv" or endswith("/.cache/uv"))' "$H/.claude/settings.json")
-		second=$(scripts/claude-settings-render 2>&1)
-		if [[ -n $bad ]]; then emit claude-settings-render FAIL "excludedCommands outside scripts/: $bad"
+		second=$(GenAI/scripts/claude-settings-render 2>&1)
+		if [[ -n $bad ]]; then emit claude-settings-render FAIL "excludedCommands outside GenAI/scripts/: $bad"
 		elif [[ -z $uv ]]; then emit claude-settings-render FAIL "allowWrite lacks ~/.cache/uv"
 		elif [[ -n $second ]]; then emit claude-settings-render FAIL "second run printed output"
 		else
 			echo "hand edit" >> "$H/.claude/settings.json"
-			scripts/claude-settings-render >/dev/null 2>&1; edited_rc=$?
-			scripts/claude-settings-render --check >/dev/null 2>&1; check_rc=$?
+			GenAI/scripts/claude-settings-render >/dev/null 2>&1; edited_rc=$?
+			GenAI/scripts/claude-settings-render --check >/dev/null 2>&1; check_rc=$?
 			if [[ $edited_rc -ne 1 ]]; then emit claude-settings-render FAIL "hand-edited file: render exited $edited_rc, expected 1"
 			elif [[ $check_rc -ne 0 ]]; then emit claude-settings-render FAIL "--check exited $check_rc after a hand edit"
 			else emit claude-settings-render PASS "render, idempotent, hand-edit refused"; fi
@@ -258,16 +258,16 @@ else
 fi
 
 # (d) pi-sandbox on Linux, in a linked worktree under .claude/worktrees/.
-if [[ ! -x scripts/pi-sandbox ]]; then
-	emit pi-sandbox SKIP "scripts/pi-sandbox not on lx-all (branch fix/lx-pisbx not merged)"
+if [[ ! -x GenAI/scripts/pi-sandbox ]]; then
+	emit pi-sandbox SKIP "GenAI/scripts/pi-sandbox not on lx-all (branch fix/lx-pisbx not merged)"
 else
 	wt="$H/dotfiles/.claude/worktrees/lc-probe"
 	git worktree add -q -b lc/probe "$wt" HEAD >/dev/null 2>&1
 	optdir="$H/.config/pi-sandbox"; opt="$optdir/linux-open"
 	rm -f "$opt"
-	( cd "$wt" && "$H/dotfiles/scripts/pi-sandbox" true >/dev/null 2>&1 ); rc_no=$?
+	( cd "$wt" && "$H/dotfiles/GenAI/scripts/pi-sandbox" true >/dev/null 2>&1 ); rc_no=$?
 	mkdir -p "$optdir"; printf 'unsandboxed-ok %s\n' "$(hostname -s)" > "$opt"; chmod 600 "$opt"
-	out=$( cd "$wt" && "$H/dotfiles/scripts/pi-sandbox" true 2>&1 ); rc_yes=$?
+	out=$( cd "$wt" && "$H/dotfiles/GenAI/scripts/pi-sandbox" true 2>&1 ); rc_yes=$?
 	rm -f "$opt"
 	git worktree remove --force "$wt" >/dev/null 2>&1; git branch -D lc/probe >/dev/null 2>&1
 	if [[ $rc_no -ne 1 ]]; then emit pi-sandbox FAIL "without opt-in exit $rc_no, expected 1"
@@ -288,7 +288,7 @@ else
 	printf 'PI_DELEGATE_HIGH_MODEL=opencode-go/high\n' > "$H/.lc-routing.env"
 	printf 'probe task\n' > "$wt/lc-task.md"
 	out=$(PATH="$H/.local/bin:$PATH" PI_ROUTING_ENV="$H/.lc-routing.env" \
-		scripts/pi-dispatch add --model opencode-go/high --mode view --task-file "$wt/lc-task.md" --cwd "$wt" 2>&1); rc=$?
+		GenAI/scripts/pi-dispatch add --model opencode-go/high --mode view --task-file "$wt/lc-task.md" --cwd "$wt" 2>&1); rc=$?
 	pueue wait --all >/dev/null 2>&1 || true
 	pueue reset -f >/dev/null 2>&1 || true
 	git worktree remove --force "$wt" >/dev/null 2>&1; git branch -D lc/dispatch >/dev/null 2>&1

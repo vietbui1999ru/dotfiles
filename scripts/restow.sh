@@ -8,10 +8,13 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+PACKAGES=(zsh starship mise nvim tmux tmuxinator kitty git jj herdr herdr-app)
+
+# The AI packages live in GenAI/ and are stowed from there when that folder exists.
 # codex carries only hooks.json: the rest of ~/.codex is machine state
 # (auth.json, sessions/) or holds credentials (config.toml), so it stays untracked.
-PACKAGES=(zsh starship mise nvim tmux tmuxinator kitty git jj claude opencode pi codex herdr herdr-app)
-OTHER_PACKAGES=(zsh starship mise nvim tmux tmuxinator kitty git jj opencode pi codex herdr herdr-app)
+GENAI_PACKAGES=(zsh claude opencode pi codex herdr-app)
+GENAI_OTHER_PACKAGES=(zsh opencode pi codex herdr-app)
 
 # herdr writes sockets, logs and session*.json into ~/.config/herdr. If the
 # folder is missing, stow links the whole ~/.config/herdr directory into the
@@ -23,8 +26,27 @@ OTHER_PACKAGES=(zsh starship mise nvim tmux tmuxinator kitty git jj opencode pi 
 # folders this repo ships, not the whole directory with Herdr's own mods.
 mkdir -p "$HOME/.config/herdr" "$HOME/.config/herdr-app" "$HOME/.config/herdr-app/mods" "$HOME/.config/herdr-app/layouts"
 
+# zsh and herdr-app come from both stow folders, so ~/.zsh must be a real folder,
+# not one link into zsh/.
+if [[ "$HOME/.zsh" -ef zsh/.zsh ]]; then
+  rm "$HOME/.zsh"
+fi
+mkdir -p "$HOME/.zsh"
+
+# Take GenAI's links out of the shared folders first. GenAI/ is inside this stow
+# folder, so stow -R below would take those links for its own and fail on them.
+if [[ -d GenAI ]]; then
+  stow -d GenAI -t "$HOME" -D zsh herdr-app
+fi
+
+stow -R "${PACKAGES[@]}"
+
+if [[ ! -d GenAI ]]; then
+  exit 0
+fi
+
 if [[ "$(uname -s)" == "Darwin" ]]; then
-  stow -R "${PACKAGES[@]}"
+  stow -d GenAI -t "$HOME" -R "${GENAI_PACKAGES[@]}"
 else
   # On Linux ~/.claude/settings.json is a rendered regular file, not a link, so
   # stowing the claude package would conflict. Same handling as the ansible role.
@@ -32,7 +54,7 @@ else
   if [[ -L "$HOME/.claude/settings.json" ]]; then
     rm "$HOME/.claude/settings.json"
   fi
-  stow -R --ignore='\.claude/settings\.json' claude
-  stow -R "${OTHER_PACKAGES[@]}"
-  echo "run ~/dotfiles/scripts/claude-settings-render to render ~/.claude/settings.json"
+  stow -d GenAI -t "$HOME" -R --ignore='\.claude/settings\.json' claude
+  stow -d GenAI -t "$HOME" -R "${GENAI_OTHER_PACKAGES[@]}"
+  echo "run ~/dotfiles/GenAI/scripts/claude-settings-render to render ~/.claude/settings.json"
 fi

@@ -15,9 +15,9 @@ class PostCommitHookCases(unittest.TestCase):
         self.root = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.root, True)
         self.main = self.root / "main"
-        (self.main / "scripts").mkdir(parents=True)
+        (self.main / "GenAI" / "scripts").mkdir(parents=True)
         # stand-in sync script: leaves a marker so the test can see whether the hook ran it
-        stub = self.main / "scripts" / "sync-agent-rules.sh"
+        stub = self.main / "GenAI" / "scripts" / "sync-agent-rules.sh"
         stub.write_text('#!/bin/sh\necho "$PWD" >> "$MARKER"\n')
         stub.chmod(0o755)
         self.env = {**os.environ, "GIT_CONFIG_NOSYSTEM": "1", "MARKER": str(self.root / "marker")}
@@ -52,7 +52,7 @@ class PostCommitHookCases(unittest.TestCase):
         self.assertEqual(self.marker(), [])
 
     def test_hook_exits_zero_without_sync_script(self):
-        (self.main / "scripts" / "sync-agent-rules.sh").unlink()
+        (self.main / "GenAI" / "scripts" / "sync-agent-rules.sh").unlink()
         (self.main / "c.txt").write_text("c")
         self.git(self.main, "add", "-A")
         self.assertEqual(self.git(self.main, "commit", "-q", "-m", "c").returncode, 0)

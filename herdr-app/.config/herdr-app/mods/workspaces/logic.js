@@ -135,30 +135,30 @@ export function cleanupRows(rows, repoPath) {
 
 // The `jw rm` argv for one worktree: the name is the path's last segment (jw's own naming).
 export function jwRemoveArgv(home, row) {
-	return [`${home}/dotfiles/scripts/jw`, "rm", basename(row.path)];
+	return [`${home}/dotfiles/GenAI/scripts/jw`, "rm", basename(row.path)];
 }
 
 // `jw new <branch>`, run in the repo's main worktree.
 export function jwNewArgv(home, branch) {
-	return [`${home}/dotfiles/scripts/jw`, "new", branch];
+	return [`${home}/dotfiles/GenAI/scripts/jw`, "new", branch];
 }
 
 // `focus switch <repo>:<branch>`.
 export function focusSwitchArgv(home, repo, branch) {
-	return [`${home}/dotfiles/scripts/focus`, "switch", `${repo}:${branch}`];
+	return [`${home}/dotfiles/GenAI/scripts/focus`, "switch", `${repo}:${branch}`];
 }
 
 export function focusStageArgv(home, key, stage) {
-	return [`${home}/dotfiles/scripts/focus`, "stage", key, stage];
+	return [`${home}/dotfiles/GenAI/scripts/focus`, "stage", key, stage];
 }
 
 export function focusParkArgv(home, key) {
-	return [`${home}/dotfiles/scripts/focus`, "park", key];
+	return [`${home}/dotfiles/GenAI/scripts/focus`, "park", key];
 }
 
 // `focus drop` without --yes: the board only, never the worktree from here.
 export function focusDropArgv(home, key) {
-	return [`${home}/dotfiles/scripts/focus`, "drop", key];
+	return [`${home}/dotfiles/GenAI/scripts/focus`, "drop", key];
 }
 
 // The board file opened in Obsidian: open obsidian://open?path=<encoded board path>.

@@ -22,13 +22,13 @@ the commit on a hit. `mistake-sync` runs it before commit and push.
 
 | Tool | How it starts | Keys |
 |---|---|---|
-| claude | `claude` function in `zsh/.zsh/aliases.zsh`, through `with-secrets` | CONTEXT7_API_KEY, EXCALIDRAW_API_KEY |
+| claude | `claude` function in `GenAI/zsh/.zsh/genai.zsh`, through `with-secrets` | CONTEXT7_API_KEY, EXCALIDRAW_API_KEY |
 | opencode | `opencode` function, same wrapper | CONTEXT7_API_KEY, EXCALIDRAW_API_KEY |
 | codex | `codex` function, same wrapper | CONTEXT7_API_KEY, EXCALIDRAW_API_KEY |
 | hclaude | alias, Headroom with `HEADROOM_TELEMETRY=off`, through `with-secrets` | CONTEXT7_API_KEY, EXCALIDRAW_API_KEY |
 | pi | no wrapper: the `context7` header in `~/.pi/agent/mcp.json` is a `!` command, `$HOME/dotfiles/scripts/secret-get CONTEXT7_API_KEY`, run once when Pi connects | CONTEXT7_API_KEY |
-| pi-view (pueue dispatch) | `scripts/pi-view`, through `secret-get` | CONTEXT7_API_KEY only |
-| firecrawl MCP (Claude, OpenCode) | `scripts/firecrawl-mcp` as the server command | FIRECRAWL_API_KEY (`FIRECRAWL_ENV_FILE` picks another file, such as send-it) |
+| pi-view (pueue dispatch) | `GenAI/scripts/pi-view`, through `secret-get` | CONTEXT7_API_KEY only |
+| firecrawl MCP (Claude, OpenCode) | `GenAI/scripts/firecrawl-mcp` as the server command | FIRECRAWL_API_KEY (`FIRECRAWL_ENV_FILE` picks another file, such as send-it) |
 | wiki-chat | `~/.local/bin/wiki-chat`, through `secret-get` (only with `--backend opencode`) | OPENCODE_GO_API_KEY_LIGHTRAG |
 | wiki-index | `~/.local/bin/wiki-index`, through `secret-get` | OPENCODE_GO_API_KEY_LIGHTRAG |
 | wiki-mcp | `~/.local/bin/wiki-mcp` as an MCP server command, through `secret-get` | OPENCODE_GO_API_KEY_LIGHTRAG |
@@ -52,7 +52,7 @@ of these keys. They lose those MCP servers until a launcher exists.
 3. Name the key in this table, so the next reader knows which tool sees it.
 
 Keep MCP config values as `${VAR}` (Claude) or `{env:VAR}` (OpenCode), and let the loader supply
-the variable. Pi has no wrapper to supply it, so `scripts/sync-agent-rules.sh` writes a `!` command
+the variable. Pi has no wrapper to supply it, so `GenAI/scripts/sync-agent-rules.sh` writes a `!` command
 instead: Pi runs a header value that starts with `!` as a shell command and sends its stdout, so the
 key is read at connect time and never lands in a config or an exported environment.
 
@@ -73,7 +73,7 @@ key is read at connect time and never lands in a config or an exported environme
 
 ## The guards
 
-`shared/AGENTS.md` states the rule; three harnesses now enforce it. Each matches the same three
+`GenAI/shared/AGENTS.md` states the rule; three harnesses now enforce it. Each matches the same three
 spellings of the directory (`~/secrets`, `$HOME/secrets`, `${HOME}/secrets`) plus this machine's
 literal path, after dropping quotes and backslashes, so `~/"sec"rets/.env` is caught and
 `~/secrets-backup` is not. A bare relative `secrets/.env` is left alone: that could be any
@@ -81,11 +81,11 @@ project's directory.
 
 | Where | What it does |
 |---|---|
-| `claude/.claude/hooks/enforce-bash-safety.sh` | Refuses a bash command that names the directory, ahead of its destructive-command rules, and logs the block as rule `secrets-read` with the command redacted. Test: `claude/.claude/hooks/tests/enforce-bash-safety.test.sh`. |
-| `codex-guardrails-plugin/hooks/block-dangerous-shell.sh` | Same rule for Codex's PreToolUse Bash hook, as a fourth `reason` beside the rm/force-push/reset rules. |
-| `pi/.pi/agent/extensions/secrets-guard.ts` | Refuses any tool call that names the directory — bash, `read`/`grep`/`find`/`ls`, MCP tools, codemode scripts — and sends a text result that mentions a key-shaped name or token through `redact` before the model sees it. An `edit` or `write` is judged by its target path, never its text, so documentation and the guard's own source can quote `~/secrets`. Logic: `lib/secrets-guard-core.ts`, tests: `bun test ./pi/.pi/agent/extensions/lib/secrets-guard.test.ts`. |
+| `GenAI/claude/.claude/hooks/enforce-bash-safety.sh` | Refuses a bash command that names the directory, ahead of its destructive-command rules, and logs the block as rule `secrets-read` with the command redacted. Test: `GenAI/claude/.claude/hooks/tests/enforce-bash-safety.test.sh`. |
+| `GenAI/codex-guardrails-plugin/hooks/block-dangerous-shell.sh` | Same rule for Codex's PreToolUse Bash hook, as a fourth `reason` beside the rm/force-push/reset rules. |
+| `GenAI/pi/.pi/agent/extensions/secrets-guard.ts` | Refuses any tool call that names the directory — bash, `read`/`grep`/`find`/`ls`, MCP tools, codemode scripts — and sends a text result that mentions a key-shaped name or token through `redact` before the model sees it. An `edit` or `write` is judged by its target path, never its text, so documentation and the guard's own source can quote `~/secrets`. Logic: `lib/secrets-guard-core.ts`, tests: `bun test ./GenAI/pi/.pi/agent/extensions/lib/secrets-guard.test.ts`. |
 
-OpenCode has no equivalent yet: `opencode/.config/opencode/plugins/cc-compat.js` deliberately only
+OpenCode has no equivalent yet: `GenAI/opencode/.config/opencode/plugins/cc-compat.js` deliberately only
 logs dangerous commands and leaves the decision to OpenCode's permission system, and whether a
 `permission.bash` glob matches anywhere in a command or only its start is still unchecked. Until
 that is settled, OpenCode relies on the instruction.

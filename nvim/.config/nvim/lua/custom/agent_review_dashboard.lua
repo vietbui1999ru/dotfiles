@@ -9,7 +9,7 @@ local M = { entries = nil, failed = false, refreshing = false }
 
 -- The CLI lives in the same dotfiles checkout as this module (stow links it in).
 local here = vim.uv.fs_realpath(debug.getinfo(1, "S").source:sub(2)) or ""
-M.cli = (here:gsub("nvim/%.config/nvim/lua/custom/agent_review_dashboard%.lua$", "scripts/agent-review"))
+M.cli = (here:gsub("nvim/%.config/nvim/lua/custom/agent_review_dashboard%.lua$", "GenAI/scripts/agent-review"))
 
 -- How many review rows the area shows before it collapses the rest into a
 -- "+N more" row, so the start screen stays shorter than the keys section.

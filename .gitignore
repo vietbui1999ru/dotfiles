@@ -32,6 +32,8 @@ __pycache__/
 # Herdr writes these into mod folders; the stow link would put them in the repo.
 herdr-app/.config/herdr-app/mods/*/jsconfig.json
 herdr-app/.config/herdr-app/mods/*/*.d.ts
+GenAI/herdr-app/.config/herdr-app/mods/*/jsconfig.json
+GenAI/herdr-app/.config/herdr-app/mods/*/*.d.ts
 
 # OmniWM App Theming writes these through the kitty and nvim stow links.
 # OmniWM regenerates them when its palette changes.
@@ -63,17 +65,17 @@ node_modules/
 .claude/worktrees/
 .serena/
 .playwright-mcp/
-pi/.pi-lens/
+GenAI/pi/.pi-lens/
 jj/.config/jj/repos/
-claude/.claude/skills/synced/
+GenAI/claude/.claude/skills/synced/
 
 # Skill links that setup scripts create in the stowed ~/.claude/skills on each
-# machine: bootstrap-dirs.sh links shared/skills entries, firecrawl-setup.sh
+# machine: bootstrap-genai.sh links GenAI/shared/skills entries, firecrawl-setup.sh
 # links the kept firecrawl skills. Their sources are tracked elsewhere.
-claude/.claude/skills/design-brief
-claude/.claude/skills/gh-stack
-claude/.claude/skills/pele
-claude/.claude/skills/firecrawl*
+GenAI/claude/.claude/skills/design-brief
+GenAI/claude/.claude/skills/gh-stack
+GenAI/claude/.claude/skills/pele
+GenAI/claude/.claude/skills/firecrawl*
 
 # mise tools for one machine only
 mise/.config/mise/config.local.toml

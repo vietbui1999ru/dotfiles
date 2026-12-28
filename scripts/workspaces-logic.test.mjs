@@ -133,12 +133,12 @@ test("cleanupRows: only merged, managed, not live, not prunable, with a branch",
 test("argv builders return arrays, never shell strings", () => {
 	const home = "/Users/me";
 	const row = { path: "/r/d/.claude/worktrees/ok" };
-	assert.deepEqual(L.jwRemoveArgv(home, row), ["/Users/me/dotfiles/scripts/jw", "rm", "ok"]);
-	assert.deepEqual(L.jwNewArgv(home, "feat/x"), ["/Users/me/dotfiles/scripts/jw", "new", "feat/x"]);
-	assert.deepEqual(L.focusSwitchArgv(home, "dotfiles", "feat/x"), ["/Users/me/dotfiles/scripts/focus", "switch", "dotfiles:feat/x"]);
-	assert.deepEqual(L.focusStageArgv(home, "dotfiles:feat/x", "review"), ["/Users/me/dotfiles/scripts/focus", "stage", "dotfiles:feat/x", "review"]);
-	assert.deepEqual(L.focusParkArgv(home, "dotfiles:feat/x"), ["/Users/me/dotfiles/scripts/focus", "park", "dotfiles:feat/x"]);
-	assert.deepEqual(L.focusDropArgv(home, "dotfiles:feat/x"), ["/Users/me/dotfiles/scripts/focus", "drop", "dotfiles:feat/x"]);
+	assert.deepEqual(L.jwRemoveArgv(home, row), ["/Users/me/dotfiles/GenAI/scripts/jw", "rm", "ok"]);
+	assert.deepEqual(L.jwNewArgv(home, "feat/x"), ["/Users/me/dotfiles/GenAI/scripts/jw", "new", "feat/x"]);
+	assert.deepEqual(L.focusSwitchArgv(home, "dotfiles", "feat/x"), ["/Users/me/dotfiles/GenAI/scripts/focus", "switch", "dotfiles:feat/x"]);
+	assert.deepEqual(L.focusStageArgv(home, "dotfiles:feat/x", "review"), ["/Users/me/dotfiles/GenAI/scripts/focus", "stage", "dotfiles:feat/x", "review"]);
+	assert.deepEqual(L.focusParkArgv(home, "dotfiles:feat/x"), ["/Users/me/dotfiles/GenAI/scripts/focus", "park", "dotfiles:feat/x"]);
+	assert.deepEqual(L.focusDropArgv(home, "dotfiles:feat/x"), ["/Users/me/dotfiles/GenAI/scripts/focus", "drop", "dotfiles:feat/x"]);
 	for (const argv of [L.jwRemoveArgv(home, row), L.jwNewArgv(home, "b"), L.focusDropArgv(home, "k")]) {
 		assert.ok(Array.isArray(argv));
 		assert.ok(!argv.includes("--yes"), "drop never passes --yes from the panel");

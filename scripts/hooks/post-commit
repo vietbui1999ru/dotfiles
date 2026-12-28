@@ -13,5 +13,5 @@ common_dir=$(cd "$(git rev-parse --git-common-dir)" 2>/dev/null && pwd -P) || ex
 
 top=$(git rev-parse --show-toplevel) || exit 0
 cd "$top" || exit 0
-[ -x ./scripts/sync-agent-rules.sh ] || exit 0
-exec ./scripts/sync-agent-rules.sh
+[ -x ./GenAI/scripts/sync-agent-rules.sh ] || exit 0
+exec ./GenAI/scripts/sync-agent-rules.sh

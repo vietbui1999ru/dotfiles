@@ -109,7 +109,7 @@ they cannot be stowed. Set them by hand on each install:
 
 ## Detection in shells
 
-`zsh/.zsh/headroom.zsh` and `scripts/headroom-doctor` route a macOS shell
+`GenAI/zsh/.zsh/headroom.zsh` and `GenAI/scripts/headroom-doctor` route a macOS shell
 through the Headroom proxy when any of these markers is set:
 
 | Terminal | Marker |
