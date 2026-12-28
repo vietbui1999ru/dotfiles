@@ -78,4 +78,4 @@ Upgrade mise-managed tools with `mise up`, not `brew upgrade`. Machine-local she
 - Tooling: mise for CLIs and runtimes, Homebrew for the rest
 - macOS desktop: OmniWM (`omniwm/`, keys in `omniwm/.config/omniwm/README.md`), mouseless; AeroSpace and sketchybar are kept for rollback but do not start. Linux desktop: i3
 - AI setup: `GenAI/`, see its README
-- Docs: workflows in `docs/workflows/`, specs in `docs/specs/`
+- Docs: workflows in `docs/workflows/`, plans in `docs/plans/` and `docs/superpowers/`

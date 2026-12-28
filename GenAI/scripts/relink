@@ -36,20 +36,24 @@ def inside(path, folder):
 
 
 def old_relative(link, dotfiles):
-    """The path in dotfiles that link points to, or None when it points elsewhere."""
+    """(path in dotfiles that link leads to or None, whether link itself names that path)."""
     raw = os.path.join(os.path.realpath(os.path.dirname(link)), os.readlink(link))
-    for target in (os.path.normpath(raw), os.path.realpath(raw)):
+    for target, direct in ((os.path.normpath(raw), True), (os.path.realpath(raw), False)):
         for home in (dotfiles, os.path.realpath(dotfiles)):
             rel = inside(target, home)
             if rel:
-                return rel
-    return None
+                return rel, direct
+    return None, False
 
 
 def replace_link(link, target):
     temp = f"{link}.relink-{os.getpid()}"
     os.symlink(target, temp)
-    os.replace(temp, link)
+    try:
+        os.replace(temp, link)
+    except OSError:
+        os.unlink(temp)
+        raise
 
 
 def plan(roots, dotfiles):
@@ -57,7 +61,7 @@ def plan(roots, dotfiles):
     changes, left, seen = [], [], set()
     for root in roots:
         for link in links_under(root, os.path.realpath(dotfiles)):
-            rel = old_relative(link, dotfiles)
+            rel, direct = old_relative(link, dotfiles)
             if link in seen or rel is None or rel.split(os.sep)[0] == "GenAI":
                 continue
             seen.add(link)
@@ -69,14 +73,15 @@ def plan(roots, dotfiles):
                 if os.path.lexists(new_path):
                     left.append((link, old, "the old target still exists"))
                 continue
-            if not os.path.exists(new_path):
+            if not os.path.lexists(new_path):
                 left.append((link, old, "the old target is gone and GenAI/ has no such path"))
                 continue
-            if inside(os.path.normpath(os.path.join(os.path.dirname(link), old)), dotfiles) is None and os.path.isabs(old):
+            if not direct:
                 left.append((link, old, "it reaches dotfiles through another link"))
                 continue
+            # The text stow writes. new_path may be a link itself, so resolve only the dotfiles folder.
             new = new_path if os.path.isabs(old) else os.path.relpath(
-                os.path.realpath(new_path), os.path.realpath(os.path.dirname(link)))
+                os.path.join(os.path.realpath(dotfiles), "GenAI", rel), os.path.realpath(os.path.dirname(link)))
             changes.append({"link": link, "old": old, "new": new})
     return changes, left
 
@@ -88,6 +93,8 @@ def undo(file):
         if os.path.islink(link) and os.readlink(link) == item["new"]:
             replace_link(link, item["old"])
             print(f"{link}: {item['new']} -> {item['old']}")
+        elif os.path.islink(link) and os.readlink(link) == item["old"]:
+            continue
         else:
             print(f"left {link}: it changed since the undo file was written")
             failed = 1
@@ -117,13 +124,16 @@ def main():
         folder.mkdir(parents=True, exist_ok=True)
         undo_file = folder / f"undo-{time.strftime('%Y%m%d-%H%M%S')}-{os.getpid()}.json"
         undo_file.write_text(json.dumps(changes, indent=2) + "\n")
+        print(f"undo: {sys.argv[0]} --undo {undo_file}", flush=True)
     for item in changes:
         if args.apply:
-            replace_link(item["link"], item["new"])
+            try:
+                replace_link(item["link"], item["new"])
+            except OSError as error:
+                print(f"stopped at {item['link']}: {error}", file=sys.stderr)
+                return 1
         print(f"{item['link']}: {item['old']} -> {item['new']}")
     print(f"{len(changes)} links {'changed' if args.apply else 'to change'}, {len(left)} left as they are")
-    if args.apply and changes:
-        print(f"undo: {sys.argv[0]} --undo {undo_file}")
     return 0
 
 

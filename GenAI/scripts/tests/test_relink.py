@@ -59,6 +59,29 @@ class RelinkTest(unittest.TestCase):
         self.run_relink("--undo", str(undo_file))
         self.assertEqual(self.snapshot(), before)
 
+    def test_a_repo_file_that_is_a_link_itself_is_not_skipped(self):
+        agent = self.dot / "GenAI/claude/.claude/agents/scout.md"
+        agent.parent.mkdir()
+        agent.symlink_to("../../../shared/skills/pele/SKILL.md")
+        link = self.link("scout.md", "../dotfiles/claude/.claude/agents/scout.md")
+        self.run_relink("--apply", str(self.cfg))
+        self.assertEqual(os.readlink(link), "../dotfiles/GenAI/claude/.claude/agents/scout.md")
+
+    def test_a_repo_link_with_a_missing_target_is_still_repointed(self):
+        (self.dot / "GenAI/claude/.claude/keybindings.json").symlink_to("../../../../repos/llm-wiki/keybindings.json")
+        link = self.link("keybindings.json", "../dotfiles/claude/.claude/keybindings.json")
+        self.run_relink("--apply", str(self.cfg))
+        self.assertEqual(os.readlink(link), "../dotfiles/GenAI/claude/.claude/keybindings.json")
+
+    def test_a_link_to_a_link_stays_as_it_is(self):
+        first = self.link("pele", self.dot / "shared/skills/pele")
+        (self.cfg / "skills").mkdir()
+        second = self.cfg / "skills/pele"
+        second.symlink_to("../pele")
+        self.run_relink("--apply", str(self.cfg))
+        self.assertEqual(os.readlink(first), str(self.dot / "GenAI/shared/skills/pele"))
+        self.assertEqual(os.readlink(second), "../pele")
+
     def test_everything_else_is_left_alone(self):
         self.link("aliases.zsh", "../dotfiles/zsh/.zsh/aliases.zsh")
         self.link("leader", self.dot / "herdr-app/mods/leader")
