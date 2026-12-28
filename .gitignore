@@ -74,3 +74,6 @@ claude/.claude/skills/design-brief
 claude/.claude/skills/gh-stack
 claude/.claude/skills/pele
 claude/.claude/skills/firecrawl*
+
+# mise tools for one machine only
+mise/.config/mise/config.local.toml
