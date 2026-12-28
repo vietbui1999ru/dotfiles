@@ -10,9 +10,15 @@ lp() {
 }
 
 # Modern CLI replacements
-alias ls="eza --icons --group-directories-first"
-alias ll="eza -la --icons --group-directories-first --git"
-alias lt="eza --tree --icons --level=2"
+# eza needs a path when there is no keyboard, or it waits for input or shows nothing
+ezals() {
+  local arg
+  for arg; do [[ $arg != -* ]] && { eza --icons --group-directories-first "$@"; return }; done
+  eza --icons --group-directories-first "$@" .
+}
+alias ls="ezals"
+alias ll="ezals -la --git"
+alias lt="ezals --tree --level=2"
 alias cat="bat --paging=never"
 alias grep="rg"
 alias find="fd"
