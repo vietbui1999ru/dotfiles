@@ -11,7 +11,7 @@ Run this in a plain zsh terminal, not from an agent session, one block at a time
 3. Update main. On 2026-12-28 four tracked files had uncommitted edits. `aliases.zsh` and mise `config.toml` hold what main already has, so they are dropped, but only when they really match. `zsh/.zshrc` and `claude/.claude/settings.json` stay as uncommitted edits. The untracked `mise/.config/mise/config.local.toml` is ignored by the new main and stays in place.
 
 ```sh
-mkdir -m 700 ~/genai-switch                                # private: .zshrc holds a key
+mkdir -m 700 ~/genai-switch                                # private: copies of your config
 cd ~/dotfiles
 git fetch origin
 git diff --quiet origin/main -- zsh/.zsh/aliases.zsh mise/.config/mise/config.toml &&
@@ -220,4 +220,4 @@ git status --short --ignored > ~/genai-switch/status-after.txt
 diff ~/genai-switch/status-before.txt ~/genai-switch/status-after.txt    # nothing
 ```
 
-Then undo the two Codex lines and start the launchd jobs again. To switch again later, revert the revert commit first; merging the branch a second time brings nothing back. Keep `~/genai-switch` until the new layout has worked for a while. It holds a copy of `.zshrc` with its key, so delete it after that.
+Then undo the two Codex lines and start the launchd jobs again. To switch again later, revert the revert commit first; merging the branch a second time brings nothing back. Keep `~/genai-switch` until the new layout has worked for a while. Then delete it.
