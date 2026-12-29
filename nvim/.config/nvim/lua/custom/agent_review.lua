@@ -260,7 +260,7 @@ end
 
 -- The CLI lives in the same dotfiles checkout as this module (stow links it in).
 local here = vim.uv.fs_realpath(debug.getinfo(1, "S").source:sub(2)) or ""
-M.cli = (here:gsub("nvim/%.config/nvim/lua/custom/agent_review%.lua$", "scripts/agent-review"))
+M.cli = (here:gsub("nvim/%.config/nvim/lua/custom/agent_review%.lua$", "GenAI/scripts/agent-review"))
 
 -- Every pending review in this repo's worktrees, from `agent-review list --all --json`
 -- (the single source of cross-worktree discovery), or nil when the CLI fails.

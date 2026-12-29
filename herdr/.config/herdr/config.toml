@@ -25,4 +25,4 @@ enabled = false
 [[keys.command]]
 key = "prefix+="
 type = "shell"
-command = "node $HOME/dotfiles/scripts/pi-layout.mjs rebalance --focused"
+command = "node $HOME/dotfiles/GenAI/scripts/pi-layout.mjs rebalance --focused"

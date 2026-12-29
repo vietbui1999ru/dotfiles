@@ -7,7 +7,7 @@ bootstrap_roles: >-
       'zsh', 'starship', 'tmux', 'neovim']
      | reject('equalto', 'rust' if agent_lite | bool else '') | list }}
 
-# No kitty (GUI terminal) and no codex (its hooks still hold /Users/ paths).
+# No kitty (GUI terminal).
 dotfiles_stow_packages:
   - zsh
   - starship
@@ -17,8 +17,12 @@ dotfiles_stow_packages:
   - nvim
   - git
   - jj
+  - herdr
+
+# From GenAI/. No codex (its hooks still hold /Users/ paths).
+dotfiles_genai_stow_packages:
+  - zsh
   - claude
   - pi
   - opencode
   - systemd
-  - herdr

@@ -12,13 +12,13 @@ for the other.
 2. **Fetch at the start of every session; never merge, rebase or pull automatically.**
    `git fetch --prune` is always safe. Moving a checkout that an agent is editing is how
    surprise conflicts start, so integrating stays a deliberate step.
-3. **Check for overlap before starting work.** `scripts/sync-status` prints how far the
+3. **Check for overlap before starting work.** `GenAI/scripts/sync-status` prints how far the
    branch is behind `origin/main` and, for every open PR, the files it shares with this
    branch. Claude runs it as a SessionStart hook (`startup`, `resume`, `clear`), so the
    report is in context from the first turn. A branch this one is stacked on is marked as
    such, not as an overlap.
 4. **Keep PRs small and merge them quickly.** Conflicts grow with how long a branch lives.
-   Stack dependent work (`docs/workflows/stacked-prs.md`) and merge from the bottom.
+   Stack dependent work (`GenAI/docs/workflows/stacked-prs.md`) and merge from the bottom.
 5. **Label every PR with the machine it came from:** `machine:mac` or `machine:pve`.
    Branch names are capped at 16 characters, so the label carries the origin, not the name.
 6. **Keep machine-specific values out of shared files.** Put them in `~/.gitconfig.local`,

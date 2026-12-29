@@ -1,0 +1,702 @@
+#!/usr/bin/env python3
+"""agent-session — universal per-repo session inbox for cross-harness agents.
+
+Stores session state, specs, PRs, designs, and architecture docs in a
+per-user inbox outside the repo, with harness + work-type tags. The inbox is
+<base>/<repo-id>/, where <base> is AGENT_SESSIONS_HOME, else
+$XDG_STATE_HOME/agent-sessions, else ~/.local/state/agent-sessions. Maintains
+index.json as the universal inbox any agent can read. Worktree-sandboxed
+agents can write it because it does not live in the main checkout.
+"""
+
+from __future__ import annotations
+
+import argparse
+import fcntl
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+SCRIPT = Path(__file__).resolve()
+DOTFILES = SCRIPT.parents[1]
+TEMPLATES_DIR = DOTFILES / "shared" / "templates"
+WORK_TYPES = ["feature", "fix", "refactor", "chore", "research", "spec", "design", "arch", "pr", "general"]
+KINDS = ["session", "spec", "plan", "design", "arch", "pr"]
+HARNESSES = ["cc", "codex", "opencode", "pi"]
+LEGACY_STATE_FILES = {
+    "cc": ".claude/session-state.md",
+    "codex": ".codex/session-state.md",
+    "opencode": ".claude/session-state.md",
+    "pi": ".pi/session-state.md",
+}
+
+
+def die(msg: str, code: int = 1) -> None:
+    print(f"agent-session: {msg}", file=sys.stderr)
+    raise SystemExit(code)
+
+
+def run(args: list[str], cwd: Path | None = None, check: bool = False) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(args, cwd=cwd, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=check)
+
+
+def git_main_root(path: Path) -> Path:
+    path = path.expanduser().resolve()
+    proc = run(["git", "-C", str(path), "rev-parse", "--git-common-dir"])
+    if proc.returncode != 0:
+        die(f"not inside a git repository: {path}")
+    common = proc.stdout.strip()
+    cp = Path(common)
+    if not cp.is_absolute():
+        cp = (path / cp).resolve()
+    return cp.parent.resolve()
+
+
+def resolve_context(path: Path) -> dict[str, Any]:
+    """Resolve shared inbox root separately from the selected checkout."""
+    worktree = path.expanduser().resolve()
+    repo_root = git_main_root(worktree)
+    top = run(["git", "-C", str(worktree), "rev-parse", "--show-toplevel"])
+    if top.returncode != 0:
+        die(f"cannot resolve worktree: {worktree}")
+    worktree = Path(top.stdout.strip()).resolve()
+    head_proc = run(["git", "-C", str(worktree), "rev-parse", "HEAD"])
+    if head_proc.returncode != 0:
+        die(f"cannot resolve HEAD for worktree: {worktree}")
+    return {
+        "repo_root": repo_root,
+        "worktree": worktree,
+        "branch": current_branch(worktree),
+        "head": head_proc.stdout.strip(),
+    }
+
+
+def inbox_base() -> Path:
+    override = os.environ.get("AGENT_SESSIONS_HOME")
+    if override:
+        return Path(override).expanduser()
+    xdg = os.environ.get("XDG_STATE_HOME")
+    if xdg:
+        return Path(xdg).expanduser() / "agent-sessions"
+    return Path.home() / ".local" / "state" / "agent-sessions"
+
+
+def sessions_dir(root: Path) -> Path:
+    # Keep the repo-id rule in sync with GenAI/scripts/agent-project (index_path helper).
+    resolved = root.resolve()
+    digest = hashlib.sha256(str(resolved).encode()).hexdigest()[:8]
+    return inbox_base() / f"{resolved.name}-{digest}"
+
+
+def index_path(root: Path) -> Path:
+    return sessions_dir(root) / "index.json"
+
+
+def now_ts() -> str:
+    return datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+
+
+def now_iso() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def now_human() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+
+
+def slugify(text: str) -> str:
+    text = text.lower().strip()
+    text = re.sub(r"[^a-z0-9]+", "-", text)
+    return text.strip("-")[:60] or "unnamed"
+
+
+def detect_harness() -> str:
+    if os.environ.get("CLAUDE_SESSION_ID"):
+        return "cc"
+    if os.environ.get("CODEX_SESSION_ID") or os.environ.get("__CODEX__"):
+        return "codex"
+    if os.environ.get("OPENCODE_SESSION_ID"):
+        return "opencode"
+    if os.environ.get("PI_SESSION_ID") or os.environ.get("PI_SESSION_FILE"):
+        return "pi"
+    return "general"
+
+
+def detect_work_type(root: Path) -> str:
+    proc = run(["git", "-C", str(root), "branch", "--show-current"])
+    if proc.returncode != 0:
+        return "general"
+    branch = proc.stdout.strip()
+    if branch.startswith("fix/"):
+        return "fix"
+    if branch.startswith("feat/"):
+        return "feature"
+    if branch.startswith("refactor/"):
+        return "refactor"
+    if branch.startswith("chore/"):
+        return "chore"
+    if branch.startswith("research/"):
+        return "research"
+    return "general"
+
+
+def current_branch(root: Path) -> str:
+    proc = run(["git", "-C", str(root), "branch", "--show-current"])
+    return proc.stdout.strip() if proc.returncode == 0 else ""
+
+
+def read_index(root: Path) -> dict[str, Any]:
+    p = index_path(root)
+    if os.path.lexists(p) and p.is_symlink():
+        die(f"cannot read existing session index {p}: index is a symlink")
+    try:
+        with p.open() as f:
+            index = json.load(f)
+    except FileNotFoundError:
+        return {"sessions": []}
+    except (OSError, json.JSONDecodeError) as exc:
+        die(f"cannot read existing session index {p}: {exc}")
+    if not isinstance(index, dict) or not isinstance(index.get("sessions"), list):
+        die(f"invalid session index structure: {p}")
+    return index
+
+
+@contextmanager
+def index_lock(root: Path):
+    d = sessions_dir(root)
+    d.mkdir(parents=True, exist_ok=True)
+    lock_path = d / ".index.lock"
+    with lock_path.open("a+") as lock:
+        fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
+
+
+def write_index(root: Path, index: dict[str, Any]) -> None:
+    d = sessions_dir(root)
+    d.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=d,
+                                     prefix=".index-", suffix=".tmp", delete=False) as tmp:
+        tmp.write(json.dumps(index, indent=2, sort_keys=True) + "\n")
+        tmp_path = Path(tmp.name)
+    tmp_path.replace(index_path(root))
+
+
+def parse_frontmatter(text: str) -> tuple[dict[str, str], str]:
+    fm: dict[str, str] = {}
+    if not text.startswith("---\n"):
+        return fm, text
+    end = text.find("\n---\n", 4)
+    if end == -1:
+        return fm, text
+    block = text[4:end]
+    body = text[end + 5:]
+    for line in block.splitlines():
+        if ":" in line:
+            k, v = line.split(":", 1)
+            v = v.strip()
+            if v.startswith('"'):
+                try:
+                    v = json.loads(v)
+                except ValueError:
+                    v = v.strip('"')
+            else:
+                v = v.strip("'")
+            if v:
+                fm[k.strip()] = v
+    return fm, body
+
+
+def build_frontmatter(meta: dict[str, Any]) -> str:
+    lines = ["---"]
+    for k in ["kind", "harness", "work_type", "status", "goal", "saved_at", "updated", "branch", "task", "tags", "worktree", "head", "source_session", "parent_checkpoint", "reason", "target_harness", "summary_missing"]:
+        v = meta.get(k)
+        if v is not None and v != "":
+            if isinstance(v, list):
+                lines.append(f"{k}: [{', '.join(v)}]")
+            else:
+                lines.append(f"{k}: {json.dumps(str(v), ensure_ascii=False)}")
+    lines.append("---\n")
+    return "\n".join(lines)
+
+
+def write_legacy_pointer(root: Path, harness: str, session_file: str) -> None:
+    # Best effort: a sandboxed worktree session cannot write the main checkout.
+    legacy = root / LEGACY_STATE_FILES.get(harness, ".claude/session-state.md")
+    try:
+        legacy.parent.mkdir(parents=True, exist_ok=True)
+        legacy.write_text(f"see: {sessions_dir(root) / session_file}\n")
+    except OSError:
+        pass
+
+
+def cmd_save(args: argparse.Namespace) -> None:
+    context = resolve_context(Path(args.repo if args.repo else "."))
+    root = context["repo_root"]
+    worktree = context["worktree"]
+    sdir = sessions_dir(root)
+    sdir.mkdir(parents=True, exist_ok=True)
+
+    harness = args.harness or detect_harness()
+    work_type = args.work_type or detect_work_type(worktree)
+    kind = args.kind
+    task = args.task or os.environ.get("AGENTS_TASK_ID", "")
+    goal = args.goal or ""
+    slug = args.slug or slugify(goal) if goal else "session"
+    branch = context["branch"]
+
+    ts = now_ts()
+    fname = f"{ts}_{harness}_{work_type}_{slug}.md"
+
+    # Build content
+    if kind != "session" and args.template is not False:
+        tpl = TEMPLATES_DIR / f"{kind}.md"
+        if tpl.exists():
+            content = tpl.read_text()
+            content = content.replace("{{goal}}", goal or kind.upper())
+            content = content.replace("{{branch}}", branch)
+        else:
+            content = f"# {kind.upper()}: {goal}\n\n(No template found)\n"
+        optional_meta = {}
+        for key in ("source_session", "parent_checkpoint", "reason", "target_harness", "summary_missing"):
+            value = getattr(args, key, None)
+            if value is not None:
+                optional_meta[key] = value
+        metadata = {"worktree": str(context["worktree"]), "head": context["head"], **optional_meta}
+        if content.startswith("---\n") and "\n---\n" in content[4:]:
+            lines = []
+            for key, value in metadata.items():
+                if value is not None and value != "":
+                    lines.append(f"{key}: {json.dumps(str(value), ensure_ascii=False)}")
+            if lines:
+                content = content.replace("\n---\n", "\n" + "\n".join(lines) + "\n---\n", 1)
+        else:
+            content = build_frontmatter(metadata) + "\n" + content
+    else:
+        # Session state
+        meta = {
+            "kind": "session",
+            "harness": harness,
+            "work_type": work_type,
+            "status": "active",
+            "saved_at": now_iso(),
+            "updated": now_human(),
+            "branch": branch,
+            "worktree": str(context["worktree"]),
+            "head": context["head"],
+            "goal": goal,
+        }
+        for key in ("source_session", "parent_checkpoint", "reason", "target_harness", "summary_missing"):
+            value = getattr(args, key, None)
+            if value is not None:
+                meta[key] = value
+        body = args.body if args.body else _default_session_body(worktree, goal)
+        content = build_frontmatter(meta) + "\n" + body
+
+    # If a body was passed via stdin
+    if args.body == "-" or args.stdin:
+        stdin_text = sys.stdin.read()
+        if stdin_text.strip():
+            meta = {
+                "kind": kind, "harness": harness, "work_type": work_type,
+                "status": "active", "saved_at": now_iso(), "updated": now_human(),
+                "branch": branch, "goal": goal,
+                "worktree": str(context["worktree"]), "head": context["head"],
+            }
+            for key in ("source_session", "parent_checkpoint", "reason", "target_harness", "summary_missing"):
+                value = getattr(args, key, None)
+                if value is not None:
+                    meta[key] = value
+            content = build_frontmatter(meta) + "\n" + stdin_text
+    # The note is the rebuildable source; an index-only task ID would be lost.
+    task_line = f"task: {json.dumps(task, ensure_ascii=False)}"
+    if content.startswith("---\n") and "\n---\n" in content[4:]:
+        end = content.index("\n---\n", 4)
+        header = content[4:end]
+        if re.search(r"(?m)^task:", header):
+            header = re.sub(r"(?m)^task:.*$", lambda _: task_line, header)
+        else:
+            header += "\n" + task_line
+        content = "---\n" + header + content[end:]
+    else:
+        content = build_frontmatter({"task": task}) + "\n" + content
+    with index_lock(root):
+        index = read_index(root)
+        # Keep old timestamp-based names where available; suffix collisions safely.
+        fpath = sdir / fname
+        suffix = 1
+        while fpath.exists():
+            fpath = sdir / f"{Path(fname).stem}-{suffix}{Path(fname).suffix}"
+            suffix += 1
+        fname = fpath.name
+        if kind == "session":
+            # A new session note supersedes this worktree+harness's previous active note.
+            for row in index["sessions"]:
+                if (row.get("kind") == "session" and row.get("status") == "active"
+                        and row.get("harness") == harness
+                        and row.get("worktree") == str(context["worktree"])):
+                    old = sdir / row["file"]
+                    if old.exists():
+                        _mark_note_idle(old)
+                    row["status"] = "idle"
+        fpath.write_text(content)
+        if not getattr(args, "skip_legacy_pointer", False):
+            write_legacy_pointer(root, harness, fname)
+        fm, _ = parse_frontmatter(content)
+        row = {
+            "file": fname, "kind": fm.get("kind", kind),
+            "harness": fm.get("harness", harness),
+            "work_type": fm.get("work_type", work_type),
+            "status": fm.get("status", "active"), "goal": fm.get("goal", goal),
+            "saved_at": fm.get("saved_at", now_iso()),
+            "branch": fm.get("branch", branch), "task": fm.get("task", task),
+            "worktree": str(context["worktree"]), "head": context["head"],
+        }
+        for key in ("source_session", "parent_checkpoint", "reason", "target_harness", "summary_missing"):
+            if key in fm:
+                row[key] = fm[key]
+        index["sessions"].append(row)
+        write_index(root, index)
+    print(f"✓ Saved: {fpath}")
+
+
+def _default_session_body(root: Path, goal: str) -> str:
+    proc = run(["git", "-C", str(root), "status", "--short"])
+    st = proc.stdout.strip() if proc.returncode == 0 else ""
+    proc2 = run(["git", "-C", str(root), "log", "--oneline", "-5"])
+    log = proc2.stdout.strip() if proc2.returncode == 0 else ""
+    return f"""# Session State
+status: active
+
+## Goal
+{goal or "(unspecified)"}
+
+## Completed
+- (fill in)
+
+## In Progress
+- (fill in)
+
+## Files Modified This Session
+{st or "(none)"}
+
+## Recent Commits
+{log or "(none)"}
+
+## Next Session Should
+1. (fill in)
+"""
+
+
+def cmd_list(args: argparse.Namespace) -> None:
+    root = git_main_root(Path(args.repo if args.repo else "."))
+    index = read_index(root)
+    sessions = index.get("sessions", [])
+    if args.harness:
+        sessions = [s for s in sessions if s.get("harness") == args.harness]
+    if args.work_type:
+        sessions = [s for s in sessions if s.get("work_type") == args.work_type]
+    if args.kind:
+        sessions = [s for s in sessions if s.get("kind") == args.kind]
+    if args.status:
+        sessions = [s for s in sessions if s.get("status") == args.status]
+    if args.task:
+        sessions = [s for s in sessions if s.get("task") == args.task]
+    if not sessions:
+        print("(no sessions found)")
+        return
+    for s in sessions:
+        status_icon = "●" if s.get("status") == "active" else "○"
+        print(f"  {status_icon} {s['file']}  [{s.get('harness','?')}/{s.get('work_type','?')}]  {s.get('goal','')}")
+
+
+def cmd_show(args: argparse.Namespace) -> None:
+    root = git_main_root(Path(args.repo if args.repo else "."))
+    fpath = sessions_dir(root) / args.file
+    if not fpath.exists():
+        die(f"session file not found: {fpath}")
+    print(fpath.read_text())
+
+
+def cmd_resume(args: argparse.Namespace) -> None:
+    root = git_main_root(Path(args.repo if args.repo else "."))
+    fpath = sessions_dir(root) / args.file
+    if not fpath.exists():
+        die(f"session file not found: {fpath}")
+    fm, body = parse_frontmatter(fpath.read_text())
+    print(body)
+
+
+def cmd_active(args: argparse.Namespace) -> None:
+    root = git_main_root(Path(args.repo if args.repo else "."))
+    index = read_index(root)
+    sessions = index.get("sessions", [])
+    active = [s for s in sessions if s.get("status") == "active"]
+    if not active:
+        print("(no active sessions)")
+        return
+    latest = active[-1]
+    print(sessions_dir(root) / latest["file"])
+
+
+def _mark_note_idle(fpath: Path) -> None:
+    content = fpath.read_text()
+    content, count = re.subn(r'(?m)^status:\s*(?:"active"|\'active\')\s*$', "status: idle", content, count=1)
+    if not count:
+        content, _ = re.subn(r'(?m)^status: active\s*$', "status: idle", content, count=1)
+    fpath.write_text(content)
+
+
+def cmd_idle(args: argparse.Namespace) -> None:
+    # If the first positional looks like a directory, treat it as repo
+    repo = args.repo
+    file_arg = args.file
+    if file_arg and Path(file_arg).is_dir() and not repo:
+        repo = file_arg
+        file_arg = None
+    root = git_main_root(Path(repo if repo else "."))
+    with index_lock(root):
+        index = read_index(root)
+        if file_arg:
+            fpath = sessions_dir(root) / args.file
+        else:
+            active = [s for s in index.get("sessions", []) if s.get("status") == "active"]
+            if not active:
+                print("✓ no active sessions")
+                return
+            fpath = sessions_dir(root) / active[-1]["file"]
+        if not fpath.exists():
+            die(f"session file not found: {fpath}")
+        _mark_note_idle(fpath)
+        for row in index.get("sessions", []):
+            if row.get("file") == fpath.name:
+                row["status"] = "idle"
+        write_index(root, index)
+    print(f"✓ Marked idle: {fpath}")
+
+
+def _rebuild_index(root: Path) -> int:
+    # Caller must hold index_lock(root).
+    sdir = sessions_dir(root)
+    sessions = []
+    if sdir.is_dir():
+        for f in sorted(sdir.glob("*.md")):
+            fm, _ = parse_frontmatter(f.read_text())
+            row = {
+                "file": f.name, "kind": fm.get("kind", "session"),
+                "harness": fm.get("harness", "unknown"),
+                "work_type": fm.get("work_type", "general"),
+                "status": fm.get("status", "unknown"), "goal": fm.get("goal", ""),
+                "saved_at": fm.get("saved_at", ""), "branch": fm.get("branch", ""),
+                "task": fm.get("task", ""),
+            }
+            for key in ("worktree", "head", "source_session", "parent_checkpoint", "reason", "target_harness", "summary_missing"):
+                if key in fm:
+                    row[key] = fm[key]
+            sessions.append(row)
+    write_index(root, {"sessions": sessions})
+    return len(sessions)
+
+
+def cmd_index(args: argparse.Namespace) -> None:
+    root = git_main_root(Path(args.repo if args.repo else "."))
+    with index_lock(root):
+        # Reindex may rebuild records, but must not conceal an unreadable index.
+        read_index(root)
+        n = _rebuild_index(root)
+    print(f"✓ Index rebuilt: {n} sessions")
+
+
+def _note_age_days(f: Path, fm: dict[str, str], now: datetime) -> float:
+    try:
+        saved = datetime.strptime(fm.get("saved_at", ""), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    except ValueError:
+        saved = datetime.fromtimestamp(f.stat().st_mtime, timezone.utc)
+    return (now - saved).total_seconds() / 86400
+
+
+def cmd_prune(args: argparse.Namespace) -> None:
+    root = git_main_root(Path(args.repo if args.repo else "."))
+    sdir = sessions_dir(root)
+    archive = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state") / "agent-sessions-archive" / root.name
+    with index_lock(root):
+        # Fails closed on a corrupt index, like cmd_index.
+        read_index(root)
+        notes = sorted(sdir.glob("*.md")) if sdir.is_dir() else []
+        now = datetime.now(timezone.utc)
+        old = []
+        for f in notes:
+            fm, _ = parse_frontmatter(f.read_text())
+            if _note_age_days(f, fm, now) > args.days:
+                old.append(f)
+        if args.dry_run:
+            for f in old:
+                print(f"  would archive {f.name}")
+            print(f"✓ Dry run: {len(old)} of {len(notes)} notes older than {args.days} days")
+            return
+        archive.mkdir(parents=True, exist_ok=True)
+        for f in old:
+            target = archive / f.name
+            suffix = 1
+            while target.exists():
+                target = archive / f"{f.stem}-{suffix}{f.suffix}"
+                suffix += 1
+            shutil.move(str(f), str(target))
+        _rebuild_index(root)
+    print(f"✓ Archived {len(old)} of {len(notes)} notes to {archive}")
+
+
+def cmd_migrate(args: argparse.Namespace) -> None:
+    root = git_main_root(Path(args.repo if args.repo else "."))
+    old = root / ".agents" / "sessions"
+    new = sessions_dir(root)
+    if os.path.lexists(old) and old.is_symlink():
+        die(f"refusing to migrate symlinked inbox: {old}")
+    if not old.is_dir():
+        print(f"✓ Nothing to migrate: {old} does not exist")
+        return
+    moved = 0
+    skipped = 0
+    with index_lock(root):
+        for entry in sorted(old.iterdir()):
+            if entry.name in (".index.lock", "index.json"):
+                continue
+            if entry.is_symlink():
+                print(f"agent-session: skipped symlink {entry.name}", file=sys.stderr)
+                skipped += 1
+                continue
+            target = new / entry.name
+            if os.path.lexists(target):
+                print(f"agent-session: skipped existing {entry.name}", file=sys.stderr)
+                skipped += 1
+                continue
+            shutil.move(str(entry), str(target))
+            moved += 1
+        read_index(root)
+        _rebuild_index(root)
+    try:
+        old.rmdir()
+    except OSError:
+        pass
+    print(f"✓ Migrated: {moved} moved, {skipped} skipped, new path {new}")
+
+
+def cmd_path(args: argparse.Namespace) -> None:
+    root = git_main_root(Path(args.repo if args.repo else "."))
+    print(sessions_dir(root))
+
+
+def cmd_open(args: argparse.Namespace) -> None:
+    root = git_main_root(Path(args.repo if args.repo else "."))
+    fpath = sessions_dir(root) / args.file
+    if not fpath.exists():
+        die(f"session file not found: {fpath}")
+    app = args.app
+    if app == "obsidian":
+        obsidian_cli = shutil.which("obsidian-cli")
+        if not obsidian_cli:
+            die("obsidian-cli not found on PATH")
+        proc = run([obsidian_cli, "open", str(fpath)])
+        if proc.returncode != 0:
+            # Try created mode
+            proc = run([obsidian_cli, "create", str(fpath), "--content", fpath.read_text()])
+        print(f"✓ Opened in Obsidian: {fpath}")
+    elif app == "nvim":
+        os.execvp("nvim", ["nvim", str(fpath)])
+    else:
+        die(f"unknown app: {app}")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="Universal session inbox for cross-harness agents")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p = sub.add_parser("save", help="Save session/spec/PR to universal inbox")
+    p.add_argument("--harness", choices=HARNESSES)
+    p.add_argument("--work-type", choices=WORK_TYPES)
+    p.add_argument("--kind", choices=KINDS, default="session")
+    p.add_argument("--task", default="")
+    p.add_argument("--slug", default="")
+    p.add_argument("--goal", default="")
+    p.add_argument("--body", default="")
+    p.add_argument("--stdin", action="store_true", help="Read body from stdin")
+    p.add_argument("--template", action="store_true", default=True)
+    p.add_argument("--no-template", dest="template", action="store_false")
+    p.add_argument("repo", nargs="?")
+    p.set_defaults(func=cmd_save)
+
+    p = sub.add_parser("list", help="List sessions from index.json")
+    p.add_argument("--harness", choices=HARNESSES)
+    p.add_argument("--work-type", choices=WORK_TYPES)
+    p.add_argument("--kind", choices=KINDS)
+    p.add_argument("--status", choices=["active", "idle"])
+    p.add_argument("--task", default="")
+    p.add_argument("repo", nargs="?")
+    p.set_defaults(func=cmd_list)
+
+    p = sub.add_parser("show", help="Print a session file")
+    p.add_argument("file")
+    p.add_argument("repo", nargs="?")
+    p.set_defaults(func=cmd_show)
+
+    p = sub.add_parser("resume", help="Print session body for injection")
+    p.add_argument("file")
+    p.add_argument("repo", nargs="?")
+    p.set_defaults(func=cmd_resume)
+
+    p = sub.add_parser("active", help="Print the latest active session file")
+    p.add_argument("repo", nargs="?")
+    p.set_defaults(func=cmd_active)
+
+    p = sub.add_parser("idle", help="Flip status: active → idle")
+    p.add_argument("file", nargs="?")
+    p.add_argument("repo", nargs="?")
+    p.set_defaults(func=cmd_idle)
+
+    p = sub.add_parser("prune", help="Archive notes older than N days, then rebuild index.json")
+    p.add_argument("repo", nargs="?")
+    p.add_argument("--days", type=int, default=30)
+    p.add_argument("--dry-run", action="store_true")
+    p.set_defaults(func=cmd_prune)
+
+    p = sub.add_parser("index", help="Rebuild index.json from files")
+    p.add_argument("repo", nargs="?")
+    p.set_defaults(func=cmd_index)
+
+    p = sub.add_parser("path", help="Print the resolved sessions dir")
+    p.add_argument("repo", nargs="?")
+    p.set_defaults(func=cmd_path)
+
+    p = sub.add_parser("migrate", help="Move notes from <repo>/.agents/sessions into the per-user inbox")
+    p.add_argument("--repo", default=None)
+    p.set_defaults(func=cmd_migrate)
+
+    p = sub.add_parser("open", help="Open a session file in an app")
+    p.add_argument("file")
+    p.add_argument("--app", choices=["obsidian", "nvim"], default="obsidian")
+    p.add_argument("repo", nargs="?")
+    p.set_defaults(func=cmd_open)
+    from agent_handoff import register_commands
+    register_commands(sub, sys.modules[__name__])
+    return parser
+
+
+def main() -> None:
+    parser = build_parser()
+    args = parser.parse_args()
+    args.func(args)
+
+
+if __name__ == "__main__":
+    main()

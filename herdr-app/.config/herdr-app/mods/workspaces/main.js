@@ -1,7 +1,7 @@
 // The focus block (sidebar) and the Workspaces panel (overlay). The block shows the Work and
 // Hobby slots and an attention line; a click opens the panel. The panel lists the focus board
 // and, for each board repo, its worktrees and jj workspaces with actions. The board comes from
-// `scripts/focus status --json`; git and gh data come from each repo's main worktree.
+// `GenAI/scripts/focus status --json`; git and gh data come from each repo's main worktree.
 // Props: { role: "panel" } draws the panel; { actions: [...] } turns actions on (see logic.js).
 // The view never fetches: `gh` runs at most every 5 minutes, and only its list is read.
 
@@ -10,7 +10,7 @@ import { v_flex, h_flex } from "gpui-base";
 import { exec, home, terminals, watchFolder, openOverlay, closeOverlay, props, run, nextCommand, theme, setShared, shared, readTextFile, writeTextFile, notify } from "herdr";
 import * as L from "./logic.js";
 
-const FOCUS = (h) => `${h}/dotfiles/scripts/focus`;
+const FOCUS = (h) => `${h}/dotfiles/GenAI/scripts/focus`;
 // The merged label on a worktree row. Unknown is shown as such, never as not merged.
 const MERGED_TAG = { merged: "merged", unknown: "merged?" };
 const GH_TTL = 5 * 60 * 1000;

@@ -14,4 +14,7 @@ dotfiles_stow_packages:
   - kitty
   - nvim
   - git
+# The AI packages, stowed from the GenAI/ folder when it exists.
+dotfiles_genai_stow_packages:
+  - zsh
   - claude

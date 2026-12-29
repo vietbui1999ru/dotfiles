@@ -51,7 +51,7 @@ The report opens with a summary: files fixed by the branches, regressions, files
 both trees, and skipped files. A file that fails on both trees is an environment or pre-existing
 failure, not one caused by the branches. Skipped files (a missing `jj`, a helper that needs
 arguments, or a pi-view test that needs the `pi-sandbox` Linux opt-in) never fail the run.
-`scripts/tests/test_pi_view_provenance.py` and `scripts/tests/test_pi_view_secrets.py` are
+`GenAI/scripts/tests/test_pi_view_provenance.py` and `GenAI/scripts/tests/test_pi_view_secrets.py` are
 skipped because they need `~/.config/pi-sandbox/linux-open`, which this check does not create.
 
 A whole file is skipped when the tool it needs is not installed, even if only some of its cases
@@ -60,9 +60,9 @@ on Linux until the tool is installed:
 
 | File | Tool it needs |
 |---|---|
-| `scripts/pi-outcome.test.mjs` | `bun` |
-| `scripts/tests/test_commit_funnel.py` | `jj` (9 of its 32 cases) |
-| `scripts/pi-view-app.test.mjs` | `pi` |
+| `GenAI/scripts/pi-outcome.test.mjs` | `bun` |
+| `GenAI/scripts/tests/test_commit_funnel.py` | `jj` (9 of its 32 cases) |
+| `GenAI/scripts/pi-view-app.test.mjs` | `pi` |
 
 The `tester` account carries the full name `linux-check`, and the tests run with
 `EMAIL=linux-check@example.invalid`. Some tests build their environment from scratch and

@@ -6,22 +6,22 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import * as W from "../herdr-app/.config/herdr-app/mods/workspaces/logic.js";
-import * as F from "../herdr-app/.config/herdr-app/mods/pi-fleet/logic.js";
-import * as C from "../herdr-app/.config/herdr-app/mods/pi-changes/logic.js";
+import * as F from "../GenAI/herdr-app/.config/herdr-app/mods/pi-fleet/logic.js";
+import * as C from "../GenAI/herdr-app/.config/herdr-app/mods/pi-changes/logic.js";
 
 const FIXED = "2026-11-10T13:00:00+07:00";
 
 test("a full report carries every field and the fixed first and last lines", () => {
 	const text = W.errorReport({
 		mod: "workspaces", action: "cleanup", target: "/r/.claude/worktrees/feat-x",
-		argv: ["/r/dotfiles/scripts/jw", "rm", "feat-x"], cwd: "/r", code: 1,
+		argv: ["/r/dotfiles/GenAI/scripts/jw", "rm", "feat-x"], cwd: "/r", code: 1,
 		stdout: "out line", stderr: "uncommitted files", context: " M a.js", hint: "commit or stash", time: FIXED,
 	});
 	assert.equal(text.split("\n")[0], "# workspaces: cleanup failed");
 	assert.match(text, /When: 2026-11-10T13:00:00\+07:00/);
 	assert.match(text, /Target: \/r\/\.claude\/worktrees\/feat-x/);
 	assert.match(text, /Working folder: \/r\n/);
-	assert.match(text, /Command: `\/r\/dotfiles\/scripts\/jw rm feat-x`/);
+	assert.match(text, /Command: `\/r\/dotfiles\/GenAI\/scripts\/jw rm feat-x`/);
 	assert.match(text, /Exit code: 1/);
 	assert.match(text, /stdout:\n```\nout line\n```/);
 	assert.match(text, /stderr:\n```\nuncommitted files\n```/);
@@ -64,7 +64,7 @@ test("argv is shell-quoted so the command can be re-run as written", () => {
 
 test("the three copies of errorReport are identical, so no mod drifts", () => {
 	const copy = (mod) => {
-		const s = readFileSync(`herdr-app/.config/herdr-app/mods/${mod}/logic.js`, "utf8");
+		const s = readFileSync(`${mod.startsWith("pi-") ? "GenAI/" : ""}herdr-app/.config/herdr-app/mods/${mod}/logic.js`, "utf8");
 		return s.slice(s.indexOf("// --------------------------------------------------------------- error reports"));
 	};
 	assert.equal(copy("pi-fleet"), copy("workspaces"));

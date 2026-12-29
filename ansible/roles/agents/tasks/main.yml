@@ -9,9 +9,9 @@
 
 # pueue (task queue). The real binaries go in /usr/local/bin, mirroring Homebrew's
 # pueue on the Mac: bootstrap-dirs.sh links ~/.local/bin/pueue (earlier on PATH) to
-# the secret-scrubbing wrapper scripts/pueue-safe, which finds the real binary by
+# the secret-scrubbing wrapper GenAI/scripts/pueue-safe, which finds the real binary by
 # searching PATH past itself. Skipped on lite boxes. pueued runs as a systemd user
-# service (dotfiles/systemd, enabled at the end of this role).
+# service (dotfiles/GenAI/systemd, enabled at the end of this role).
 - name: Fetch the latest pueue release tag
   ansible.builtin.uri:
     url: https://api.github.com/repos/Nukesor/pueue/releases/latest
@@ -98,14 +98,14 @@
       'qmd embed' yourself on a full box for vector search (about 2 GB of models).
   when: not agent_lite | bool
 
-# Headroom CLI, proxy and MCP server, installed by scripts/headroom-install from
+# Headroom CLI, proxy and MCP server, installed by GenAI/scripts/headroom-install from
 # the main dotfiles checkout, with the hrdash dashboard extension. The proxies run
-# from the systemd stow package (systemd/.config/systemd/user/headroom-*.service),
+# from the systemd stow package (GenAI/systemd/.config/systemd/user/headroom-*.service),
 # started by "Enable and start the agent user services" below and bound to
 # 127.0.0.1. Loopback only, no remote access.
-- name: Install Headroom (scripts/headroom-install)
+- name: Install Headroom (GenAI/scripts/headroom-install)
   ansible.builtin.command:
-    cmd: "{{ ansible_env.HOME }}/dotfiles/scripts/headroom-install"
+    cmd: "{{ ansible_env.HOME }}/dotfiles/GenAI/scripts/headroom-install"
   register: agents_headroom_install
   changed_when: "'headroom-install: installed' in agents_headroom_install.stdout"
   environment:
@@ -140,7 +140,7 @@
 - name: Note that Pi keeps the direct opencode-go route
   ansible.builtin.debug:
     msg: >-
-      ~/.pi/agent/models-store.json is missing, so scripts/pi-headroom-models was
+      ~/.pi/agent/models-store.json is missing, so GenAI/scripts/pi-headroom-models was
       not run and Pi keeps talking to Zen Go directly. Run Pi once, then rerun
       this role.
   when:
@@ -153,7 +153,7 @@
 # the role is idempotent by content and reports no change.
 - name: Route Pi's opencode-go provider through the Zen proxy
   ansible.builtin.command:
-    cmd: "{{ ansible_env.HOME }}/dotfiles/scripts/pi-headroom-models"
+    cmd: "{{ ansible_env.HOME }}/dotfiles/GenAI/scripts/pi-headroom-models"
   changed_when: false
   when:
     - agents_headroom_enabled | bool
@@ -167,7 +167,7 @@
     state: directory
     mode: "0700"
 
-# User services from the dotfiles/systemd stow package. Enabled only where systemd is
+# User services from the dotfiles/GenAI/systemd stow package. Enabled only where systemd is
 # the service manager (not in Molecule containers). Linger lets them run at boot
 # without a login. automation-miner.timer is left to the user: it needs `gh` auth.
 - name: Enable linger so user services start at boot
