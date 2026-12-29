@@ -52,12 +52,11 @@ export const fakePueue = (on: On, nowMs: () => number) => {
       fake.down = false
       return { value: { exitCode: 0, stdout: '', stderr: '' } } as never
     }
-    // `git status` answers `porcelain` when set; every other git call fails as before. `git` records each argv.
+    // Unsandboxed git answers only `rev-parse`, when `head` is set. `git` records each argv.
     if (e.argv[0] === 'git') {
       fake.git.push(e.argv.slice(1))
       if (e.argv[1] === 'rev-parse' && fake.head !== undefined) return { value: { exitCode: 0, stdout: `${fake.head}\n`, stderr: '' } } as never
-      const ok = e.argv.includes('status') && fake.porcelain !== undefined
-      return { value: { exitCode: ok ? 0 : 1, stdout: ok ? fake.porcelain ?? '' : '', stderr: '' } } as never
+      return { value: { exitCode: 1, stdout: '', stderr: '' } } as never
     }
     // As real pueue with no daemon: every client call fails to connect.
     if (e.argv[0] === 'pueue' && fake.down) return { value: { exitCode: 1, stdout: '', stderr: 'Error: Failed to connect to the daemon.' } } as never
@@ -74,7 +73,7 @@ export const fakePueue = (on: On, nowMs: () => number) => {
     // The sandbox wrapper runs what it is given; `sandboxed` records the argv it was asked to run.
     if (e.argv[0]?.endsWith('/pi-sandbox')) {
       fake.sandboxed.push(e.argv.slice(1))
-      return { value: { exitCode: 0, stdout: '', stderr: '' } } as never
+      return { value: { exitCode: 0, stdout: e.argv.includes('status') ? fake.porcelain ?? '' : '', stderr: '' } } as never
     }
     if (e.argv[0] === '/bin/kill') {
       signals.push(e.argv.slice(1))

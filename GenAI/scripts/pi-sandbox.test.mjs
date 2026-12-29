@@ -67,6 +67,23 @@ test("git hooks and config are protected, while a commit still works", needsSeat
 	assert.ok(writes("git -c user.name=t -c user.email=t@t commit -q --allow-empty -m probe"), "a commit failed");
 });
 
+test("Pi can't point its worktree at another repo or config, while git still works there", needsSeatbelt, () => {
+	const git = (...args) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: repo });
+	git("commit", "-q", "--allow-empty", "-m", "base");
+	const linked = join(root, "linked");
+	assert.equal(git("worktree", "add", "-q", "-b", "side", linked).status, 0);
+	const runs = (cwd, command) => spawnSync("zsh", [SCRIPT, "sh", "-c", command], { cwd, encoding: "utf8", timeout: 10000, env: sandboxEnv() }).status === 0;
+	const entry = join(repo, ".git/worktrees/linked");
+	for (const command of [
+		"echo 'gitdir: x' > .git", "rm .git", "mv .git old", "echo x > new && mv new .git", "git init -q nested",
+		`echo x > '${entry}/commondir'`, `echo x > '${entry}/config.worktree'`, `mv '${entry}' '${entry}2'`, `mv '${repo}/.git/worktrees' '${repo}/.git/w2'`,
+	]) assert.ok(!runs(linked, command), command);
+	assert.ok(!runs(repo, "mv .git old"), "the main .git folder was moved");
+	const commit = "echo x >> f && git add f && git -c user.name=t -c user.email=t@t commit -q -m x && git switch -q -c";
+	assert.ok(runs(linked, `${commit} side2`), "git in the worktree");
+	assert.ok(runs(repo, `${commit} main2`), "git in the main checkout");
+});
+
 test("the herdr control socket is unreachable", needsSeatbelt, async () => {
 	const { createServer } = await import("node:net");
 	// A unix socket path is capped at 104 bytes on macOS, and the per-user temp dir alone is

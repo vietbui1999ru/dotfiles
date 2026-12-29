@@ -148,11 +148,16 @@ async function stopQueue($: EngineInterface, group: string) {
     : `pueue pause failed: ${(result.stderr || result.stdout).trim().split('\n')[0] || `exit ${result.exitCode}`}`)
 }
 
+/** Pi controls its worktree, so git calls that read files there run under Pi's own sandbox. */
+const piSandbox = (home: string) => `${home}/dotfiles/GenAI/scripts/pi-sandbox`
+
 /** Read-only: how much each killed task's worktree holds uncommitted. The band never reverts a worktree. */
 async function uncommitted($: EngineInterface, tasks: readonly TrackedTask[], ids: readonly number[]): Promise<string> {
   const notes = [] as string[]
+  const home = await $.env.get('HOME').catch(() => undefined)
+  if (!home) return ''
   for (const cwd of new Set(tasks.filter(task => ids.includes(task.id)).map(task => task.cwd))) {
-    const status = await $.process.run(['git', '-C', cwd, 'status', '--porcelain']).catch(() => undefined)
+    const status = await $.process.run([piSandbox(home), 'git', 'status', '--porcelain'], { cwd }).catch(() => undefined)
     if (status?.exitCode === 0) notes.push(killNote(cwd, status.stdout))
   }
   return notes.join('')
@@ -360,7 +365,7 @@ async function headOf($: EngineInterface, cwd: string, home: string, check: Chec
   if (!commit || commit.exitCode !== 0) return undefined
   const head = commit.stdout.trim()
   if (check.phase !== 'done' || check.commit !== head) return { commit: head, diffHash: '' }
-  const diff = await $.process.run([`${home}/dotfiles/GenAI/scripts/pi-sandbox`, 'git', 'diff', 'HEAD'], { cwd }).catch(() => undefined)
+  const diff = await $.process.run([piSandbox(home), 'git', 'diff', 'HEAD'], { cwd }).catch(() => undefined)
   if (!diff || diff.exitCode !== 0) return undefined
   return { commit: head, diffHash: diffHash(diff.stdout) }
 }

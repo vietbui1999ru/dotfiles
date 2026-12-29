@@ -13,7 +13,8 @@ test('kill reports uncommitted changes', async ($, on) => {
   expect(pueue.calls).toContainEqual(['kill', '1'])
   expect(JSON.stringify(toasts)).toContain('/work holds 2 uncommitted changes; nothing was reverted.')
   // Read-only git: nothing that could discard or revert the worktree ran.
-  for (const verb of ['checkout', 'reset', 'clean', 'restore', 'stash']) expect(pueue.git.flat()).not.toContain(verb)
+  expect(pueue.sandboxed).toContainEqual(['git', 'status', '--porcelain'])
+  for (const verb of ['checkout', 'reset', 'clean', 'restore', 'stash']) expect([...pueue.git, ...pueue.sandboxed].flat()).not.toContain(verb)
 })
 
 test('the Monitor reads the uncommitted diff only through pi-sandbox', async ($, on) => {
