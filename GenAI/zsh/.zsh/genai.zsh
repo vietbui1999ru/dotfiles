@@ -7,7 +7,6 @@ alias pi-cp='pi -e "$HOME/.pi/agent/extensions-available/pi-control-plane.ts"'
 
 # Spec loop (alias, not PATH: GenAI/scripts/ also holds a firecrawl wrapper that would shadow the real CLI)
 alias spec="$HOME/dotfiles/GenAI/scripts/spec"
-alias ac-run="$HOME/dotfiles/GenAI/scripts/ac-run"
 alias floor-guard="$HOME/dotfiles/GenAI/scripts/floor-guard"
 alias focus="$HOME/dotfiles/GenAI/scripts/focus"
 

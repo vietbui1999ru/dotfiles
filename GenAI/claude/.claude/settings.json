@@ -52,8 +52,6 @@
       "Bash(mise exec:*)"
     ],
     "deny": [
-      "Bash(*.local/state/ac-run*)",
-      "Edit(~/.local/state/ac-run/**)",
       "Read(~/secrets/**)",
       "Edit(~/secrets/**)",
       "Edit(~/.claude/settings.json)",
@@ -132,13 +130,9 @@
       "Bash(mise *token*)",
       "Bash(mise *ssh*)",
       "Bash(*focus drop*--yes*)",
-      "Edit(~/.local/state/ac-run)",
       "Edit(~/.local/state/jw-archive/**)",
       "Edit(~/.claude/state/focus)",
       "Edit(~/.claude/state/focus/**)",
-      "Edit(~/.claude/state/gates)",
-      "Edit(~/.claude/state/gates/**)",
-      "Edit(~/.local/state/herdr-mods/gate-events.jsonl)",
       "Edit(~/.local/state/provenance)",
       "Edit(~/.local/state/provenance/**)",
       "Edit(~/repos/Obsidian/Focus.md)",
@@ -459,10 +453,7 @@
       ],
       "denyWrite": [
         "~/.local/state/jw-archive",
-        "~/.local/state/ac-run",
         "~/.claude/state/focus",
-        "~/.claude/state/gates",
-        "~/.local/state/herdr-mods/gate-events.jsonl",
         "~/.local/state/provenance",
         "~/repos/Obsidian/Focus.md",
         "~/.pi/agent/extensions",

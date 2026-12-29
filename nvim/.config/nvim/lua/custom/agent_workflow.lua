@@ -1,4 +1,4 @@
---- Config gate for the local Commandr/Pi/Neovim agent workflow.
+--- Config gate for the local Pi/Neovim agent workflow.
 ---
 --- Loads ~/.config/agent-workflow/config.json plus optional repo overrides:
 ---   .agent-workflow.json
@@ -7,12 +7,10 @@
 local M = {}
 
 local DEFAULTS = {
-	commandr = true,
 	preCommitGate = true,
 	diffviewer = true,
 	opencodeAdapters = true,
 	claudeHooks = false,
-	autoOpenNeovimBoard = false,
 }
 
 local _cache_key = nil
@@ -63,18 +61,6 @@ function M.main_root()
 	return vim.fs.dirname(vim.fs.normalize(common))
 end
 
-function M.bus_dir()
-	return M.main_root() .. "/.agents"
-end
-
-function M.has_bus()
-	local bus = M.bus_dir()
-	return vim.fn.isdirectory(bus .. "/inbox") ~= 0
-		and vim.fn.isdirectory(bus .. "/claimed") ~= 0
-		and vim.fn.isdirectory(bus .. "/done") ~= 0
-		and vim.fn.filereadable(bus .. "/events.jsonl") ~= 0
-end
-
 function M.config()
 	local root = M.main_root()
 	local key = vim.fn.getcwd() .. "|" .. root
@@ -94,10 +80,6 @@ end
 
 function M.enabled(key)
 	return M.config()[key] ~= false
-end
-
-function M.commandr_ready()
-	return M.enabled("commandr") and M.has_bus()
 end
 
 return M

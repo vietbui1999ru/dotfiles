@@ -28,9 +28,8 @@ for the other.
 7. **Delete branches after they merge.** A squash merge leaves its branch behind looking
    unmerged. Turn on *Automatically delete head branches* in the repository settings
    (it needs an admin token or the web UI) and clear old merged branches by hand.
-8. **Claim work before starting it.** Put the task on the `.agents/` board
-   (`kanban-status` skill) or open the draft PR first, so an agent on the other machine
-   does not start the same task.
+8. **Claim work before starting it.** Open the draft PR first, so an agent on the other
+   machine does not start the same task.
 
 ## When sync-status reports an overlap
 

@@ -1,7 +1,7 @@
 // The panes this mod draws. Switching cycles only among these, never another plugin's pane.
 // The engine does not let `$` cross an import, so each pane calls $.ui.panes() and $.ui.open() itself and
 // uses these pure pickers for the target and the moves.
-export const MOD_PANES = ['pi-handoff', 'pi-history', 'worktrees', 'draft-prs', 'gates'] as const
+export const MOD_PANES = ['pi-handoff', 'pi-history', 'worktrees', 'draft-prs'] as const
 
 export const FOCUS_ACTION = 'app:cycleDiffBase'
 export const FOCUS_REFUSED = 'Clear the prompt first: ctrl+x b focuses the pane only from an empty prompt.'
@@ -16,16 +16,15 @@ export const nextPane = (open: readonly string[], current: string, step: 1 | -1)
 }
 
 export type ModPane = (typeof MOD_PANES)[number]
-export const PANE_TITLES: Record<ModPane, string> = { 'pi-handoff': 'Pi hand-off', 'pi-history': 'Pi history', worktrees: 'Worktrees', 'draft-prs': 'Draft PRs', gates: 'Gates' }
+export const PANE_TITLES: Record<ModPane, string> = { 'pi-handoff': 'Pi hand-off', 'pi-history': 'Pi history', worktrees: 'Worktrees', 'draft-prs': 'Draft PRs' }
 
 // The jump digits, the same in every pane. A pane's own digit does nothing; each jump uses that
 // pane's existing goTo runner, which also opens a pane that is not yet open.
-export const JUMP_KEYS: readonly { key: '1' | '2' | '3' | '4' | '5'; id: ModPane; label: string }[] = [
+export const JUMP_KEYS: readonly { key: '1' | '2' | '3' | '4'; id: ModPane; label: string }[] = [
   { key: '1', id: 'pi-handoff', label: 'pi' },
   { key: '2', id: 'pi-history', label: 'history' },
   { key: '3', id: 'worktrees', label: 'worktrees' },
   { key: '4', id: 'draft-prs', label: 'drafts' },
-  { key: '5', id: 'gates', label: 'gates' },
 ]
 const titleOf = (id: string) => PANE_TITLES[id as ModPane] ?? id
 

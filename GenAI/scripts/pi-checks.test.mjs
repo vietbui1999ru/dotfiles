@@ -59,7 +59,17 @@ process.stderr.write(real.stderr ?? "");
 process.exit(real.status ?? 1);
 `;
 
-const STUB_SOURCE = { spec: SPEC_STUB, floorGuard: FLOOR_GUARD_STUB, herdr: HERDR_STUB, git: GIT_STUB };
+// Logs, then runs the command it wraps, or refuses like pi-sandbox without a usable policy.
+const SANDBOX_STUB = `#!/usr/bin/env node
+import { appendFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+const [command, ...args] = process.argv.slice(2);
+appendFileSync(process.env.STUB_LOG, JSON.stringify(["sandbox", command, ...args]) + "\\n");
+if (process.env.STUB_SANDBOX_REFUSES) process.exit(1);
+process.exit(spawnSync(command, args, { stdio: "inherit" }).status ?? 1);
+`;
+
+const STUB_SOURCE = { sandbox: SANDBOX_STUB, spec: SPEC_STUB, floorGuard: FLOOR_GUARD_STUB, herdr: HERDR_STUB, git: GIT_STUB };
 
 const REAL_GIT = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
 
@@ -142,6 +152,7 @@ function sandbox() {
 				PI_CHECKS_STATE: state,
 				PI_VIEW_RUN_DIR: runs,
 				SPEC_BIN: stubs.spec,
+				PI_SANDBOX_BIN: stubs.sandbox,
 				FLOOR_GUARD_BIN: stubs.floorGuard,
 				HERDR_BIN_PATH: stubs.herdr,
 				STUB_LOG: log,
@@ -171,15 +182,6 @@ test("spec for another branch records none", () => {
 	assert.equal(run.status, 0);
 	assert.equal(box.record().specStatus, "none");
 	assert.equal(box.calls().some((call) => call[0] === "spec"), false);
-});
-
-test("spec exit 3 records none", () => {
-	const box = sandbox();
-	box.writeSpec();
-	const run = box.run({ STUB_AC_EXIT: "3", STUB_AC_RECORD: JSON.stringify({ exit: 3, acs: {} }) });
-	assert.equal(run.status, 0);
-	assert.equal(box.record().specStatus, "none");
-	assert.deepEqual(box.record().acs, {});
 });
 
 test("all-manual spec records manual-only", () => {
@@ -385,4 +387,23 @@ test("an hc pane that is no longer live is not steered", () => {
 	assert.equal(run.status, 0);
 	assert.equal(box.record().steered, false);
 	assert.equal(box.calls().some((call) => call[0] === "hc" && call[1] === "send"), false);
+});
+
+test("verify commands run only through the sandbox", () => {
+	const box = sandbox();
+	box.writeSpec();
+	box.run({ STUB_AC_RECORD: record({ "AC-1": { result: "pass" } }) });
+	const calls = box.calls().map((call) => call.slice(0, 2).join(" "));
+	assert.deepEqual(calls.slice(0, 2), [`sandbox ${box.stubs.spec}`, "spec check"]);
+	assert.equal(calls.filter((call) => call.startsWith("spec")).length, 1);
+});
+
+test("a sandbox that refuses means the verify commands do not run", () => {
+	const box = sandbox();
+	box.writeSpec();
+	const run = box.run({ STUB_SANDBOX_REFUSES: "1" });
+	assert.equal(run.status, 0);
+	assert.equal(box.calls().some((call) => call[0] === "spec"), false);
+	assert.equal(box.record().specStatus, "none");
+	assert.equal(box.record().passed, undefined);
 });

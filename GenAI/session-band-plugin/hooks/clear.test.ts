@@ -254,7 +254,7 @@ test('a non-composer clear refuses on failure instead of asking', async ($, on) 
 })
 
 test('a leftover .agent-task-id no longer redirects the save to .agents/claimed', async ($, on) => {
-  // Commandr's task bus is retired (pueue queue, SPEC AC-13): every save goes through agent-session.
+  // Every save goes through agent-session.
   const world = setup(on, { taskId: 'TASK-7', common: '/main/.git' })
 
   await edit($)

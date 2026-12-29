@@ -72,7 +72,7 @@ test('t toggles thinking with no task selected, without throwing', async ($, on)
   expect((await ui.find({ key: 'pi-key-thinking' }))?.props.label).toBe('\uF0E5')
 })
 
-test('digits 1-5 jump between mod panes; the pane\'s own digit does nothing', async ($, on) => {
+test('digits 1-4 jump between mod panes; the pane\'s own digit does nothing', async ($, on) => {
   const clock = mock.clock(on, { now: 1_000_000 })
   const closed: string[] = []
   const opened: { id: string; title: string; focus?: true }[] = []

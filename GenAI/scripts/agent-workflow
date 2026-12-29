@@ -17,19 +17,8 @@ DOTFILES = SCRIPT.parents[1]
 DEFAULT_CONFIG_PATH = DOTFILES / "shared" / "agent-workflow.default.json"
 USER_CONFIG_PATH = Path(os.environ.get("AGENT_WORKFLOW_CONFIG", "~/.config/agent-workflow/config.json")).expanduser()
 MANAGED_HOOK_MARKER = "agent-workflow managed: pre-commit-gate"
-BUS_DIRS = ["inbox", "claimed", "done", "approvals", "council", "annotations"]
-# Commandr's own bus home versions inbox/done via its own committed .gitignore;
-# attached repos treat the whole bus as transient (nothing under .agents/ is
-# committed here).
 IGNORE_LINES = [
-    ".agents/inbox/",
-    ".agents/done/",
-    ".agents/claimed/",
-    ".agents/approvals/",
-    ".agents/council/",
-    ".agents/annotations/",
     ".agents/sessions/",
-    ".agents/events.jsonl",
     ".diffviewer/",
     ".pi/",
     ".agent-workflow.local.json",
@@ -70,11 +59,9 @@ def ensure_user_config() -> None:
 
 def default_config() -> dict[str, Any]:
     return {
-        "commandr": False,
         "preCommitGate": True,
         "opencodeAdapters": True,
         "claudeHooks": False,
-        "autoOpenNeovimBoard": False,
     }
 
 
@@ -168,17 +155,6 @@ def attach(args: argparse.Namespace) -> None:
     cfg = merged_config(root)
     print(f"Repo: {root}")
 
-    if enabled(cfg, "commandr"):
-        bus = root / ".agents"
-        for name in BUS_DIRS:
-            (bus / name).mkdir(parents=True, exist_ok=True)
-        (bus / "events.jsonl").touch()
-        # Universal session inbox
-        (bus / "sessions").mkdir(parents=True, exist_ok=True)
-        print("✓ Commandr bus attached (incl. sessions/)")
-    else:
-        print("- Commandr disabled by config")
-
     if enabled(cfg, "diffviewer"):
         (root / ".diffviewer" / "turns").mkdir(parents=True, exist_ok=True)
         print("✓ DiffViewer sidecar directory attached")
@@ -199,20 +175,11 @@ def detach(args: argparse.Namespace) -> None:
     root = git_main_root(Path(args.repo))
     print(f"Repo: {root}")
     remove_pre_commit(root)
-    if args.remove_bus:
-        shutil.rmtree(root / ".agents", ignore_errors=True)
-        print("✓ .agents/ removed")
-    else:
-        print("✓ .agents/ kept")
     if args.remove_diffviewer:
         shutil.rmtree(root / ".diffviewer", ignore_errors=True)
         print("✓ .diffviewer/ removed")
     else:
         print("✓ .diffviewer/ kept")
-
-
-def count_md(path: Path) -> int:
-    return len(list(path.glob("*.md"))) if path.is_dir() else 0
 
 
 def hook_state(root: Path) -> str:
@@ -226,11 +193,7 @@ def hook_state(root: Path) -> str:
 def status(args: argparse.Namespace) -> None:
     root = git_main_root(Path(args.repo))
     cfg = merged_config(root)
-    bus = root / ".agents"
     print(f"\nStatus for {root}")
-    print(f"  Commandr config: {'enabled' if enabled(cfg, 'commandr') else 'disabled'}")
-    print(f"  Commandr bus: {'attached' if (bus / 'events.jsonl').exists() else 'missing'}")
-    print(f"    inbox={count_md(bus / 'inbox')} claimed={count_md(bus / 'claimed')} done={count_md(bus / 'done')}")
     print(f"  pre-commit gate: {hook_state(root)}")
     print(f"  DiffViewer dir: {'attached' if (root / '.diffviewer' / 'turns').is_dir() else 'missing'}")
     print(f"  OpenCode adapters: {'enabled' if enabled(cfg, 'opencodeAdapters') else 'disabled'}")
@@ -248,7 +211,7 @@ def doctor(_args: argparse.Namespace) -> None:
     print(f"  dotfiles: {DOTFILES}")
     print(f"  config: {USER_CONFIG_PATH}")
     print(f"  default config: {DEFAULT_CONFIG_PATH if DEFAULT_CONFIG_PATH.exists() else 'missing'}")
-    for name in ["claim", "progress", "complete", "pre-commit-gate", "pi", "omp", "rtk"]:
+    for name in ["pre-commit-gate", "pi", "omp", "rtk"]:
         print(tool_line(name))
     rtk_ext = Path("~/.pi/agent/extensions/rtk.ts").expanduser()
     print(f"  RTK Pi extension: {rtk_ext if rtk_ext.exists() else 'missing'}")
@@ -259,8 +222,6 @@ def doctor(_args: argparse.Namespace) -> None:
     print(f"  RTK Claude hook: {'configured' if claude_rtk_hook else 'missing'}")
     rtk_instructions = Path("~/.claude/RTK.md").expanduser()
     print(f"  RTK Claude instructions: {rtk_instructions if rtk_instructions.exists() else 'missing'}")
-    oc_plugin = Path("~/.config/opencode/plugins/commandr-checkpoint.js").expanduser()
-    print(f"  OpenCode Commandr plugin: {oc_plugin if oc_plugin.exists() else 'missing'}")
     print("  Neovim Lua syntax: run `luac -p` in validation (doctor is non-mutating)")
 
 
@@ -271,16 +232,15 @@ def show_config(args: argparse.Namespace) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Attach repos to the Commandr/Pi/Neovim agent workflow")
+    parser = argparse.ArgumentParser(description="Attach repos to the Pi/Neovim agent workflow")
     sub = parser.add_subparsers(dest="command", required=True)
 
     p = sub.add_parser("attach", help="initialize workflow files in a repo")
     p.add_argument("repo", nargs="?", default=".")
     p.set_defaults(func=attach)
 
-    p = sub.add_parser("detach", help="remove managed hooks; keep bus by default")
+    p = sub.add_parser("detach", help="remove managed hooks")
     p.add_argument("repo", nargs="?", default=".")
-    p.add_argument("--remove-bus", action="store_true", help="delete .agents/ task history")
     p.add_argument("--remove-diffviewer", action="store_true", help="delete .diffviewer/ sidecars")
     p.set_defaults(func=detach)
 

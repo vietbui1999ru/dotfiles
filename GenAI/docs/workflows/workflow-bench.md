@@ -51,7 +51,7 @@ Run id: `<task>-<arm>-<n>`, for example `safety-block-log-council-1`.
    change, are recorded by hand:
 
    ```sh
-   GenAI/scripts/bench log <run-id> test_iteration "ran ac-run check, one failure fixed"
+   GenAI/scripts/bench log <run-id> test_iteration "ran spec check, one failure fixed"
    GenAI/scripts/bench log <run-id> reject "dropped the helper Pi added"
    ```
 

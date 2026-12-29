@@ -4,9 +4,6 @@ Each test builds a throwaway git repo in a temp dir and runs the scripts with
 sys.executable, a temp HOME and GIT_CONFIG_NOSYSTEM=1. Stdlib only.
 """
 import contextlib
-import importlib.machinery
-import importlib.util
-import io
 import json
 import os
 import re
@@ -18,15 +15,11 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import patch
 
 SCRIPTS = Path(__file__).resolve().parent.parent
 ROOT = SCRIPTS.parent
 SPEC_BIN = SCRIPTS / "spec"
-SHIM = SCRIPTS / "ac-run"
 FLOOR = SCRIPTS / "floor-guard"
-HUMAN = "Ready for approval: approve or deny in the session-band prompt or the /gates pane"
 GITC = ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
 
 SPEC = """---
@@ -55,13 +48,11 @@ Make the fixture pass.
 
 
 def ac_block(acs):
-    """acs: (n, verify) or (n, verify, baseline_pass); manual verifies stay raw."""
+    """acs: (n, verify); manual verifies stay raw."""
     out = []
-    for n, verify, *rest in acs:
+    for n, verify in acs:
         out.append(f"- AC-{n}: criterion {n}")
         out.append("  verify: " + (verify if verify.startswith("manual") else f"`{verify}`"))
-        if rest and rest[0]:
-            out.append("  baseline: pass")
     return "\n".join(out)
 
 
@@ -109,7 +100,7 @@ class Fixture(unittest.TestCase):
             self.git("checkout", "-q", "-b", feature)
 
     def fresh(self):
-        """New repo dir (not yet created) and new HOME, so subTests share no approval records."""
+        """New repo dir (not yet created) and new HOME, so subTests share nothing."""
         base = Path(tempfile.mkdtemp(dir=self.tmp))
         self.repo = base / "repo"
         self.home = base / "home"
@@ -129,12 +120,6 @@ class Fixture(unittest.TestCase):
     def run_spec(self, *args, **kw):
         return self.run_script(SPEC_BIN, args, **kw)
 
-    def run_shim(self, *args, **kw):
-        """Run GenAI/scripts/ac-run the way a shell does: as an executable, not through python."""
-        env = dict(self.env, **(kw.get("extra_env") or {}))
-        return subprocess.run([str(SHIM), *args], cwd=kw.get("cwd") or self.repo, env=env,
-                              capture_output=True, text=True, timeout=60)
-
     def run_floor(self, *args, **kw):
         return self.run_script(FLOOR, args, **kw)
 
@@ -144,48 +129,10 @@ class Fixture(unittest.TestCase):
     def check(self, *opts, **kw):
         return self.run_spec("check", *opts, "SPEC.md", **kw)
 
-    @contextlib.contextmanager
-    def spec_module(self):
-        cwd, argv = os.getcwd(), sys.argv
-        with patch.dict(os.environ, self.env, clear=True):
-            try:
-                os.chdir(self.repo)
-                loader = importlib.machinery.SourceFileLoader("spec_under_test", str(SPEC_BIN))
-                module_spec = importlib.util.spec_from_loader(loader.name, loader)
-                assert module_spec is not None
-                module = importlib.util.module_from_spec(module_spec)
-                loader.exec_module(module)
-                yield module
-            finally:
-                os.chdir(cwd)
-                sys.argv = argv
-
-    def approve_inproc(self, *opts):
-        stdout, stderr = io.StringIO(), io.StringIO()
-        with self.spec_module() as module:
-            sys.argv = ["spec", "approve", *opts, "SPEC.md"]
-            with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
-                code = module.main()
-        return SimpleNamespace(returncode=code, stdout=stdout.getvalue(), stderr=stderr.getvalue())
-
-    def approve(self, *opts, **kw):
-        """Approve SPEC.md the way the session-band Approve button does: no dialog."""
-        with patch.dict(self.env, kw.get("extra_env") or {}):
-            return self.approve_inproc(*opts)
-
-    def approved(self, acs, dirty=False, opts=(), **kw):
-        """Repo on feat/x with SPEC.md approved by `y`; dirty adds an untracked file first."""
+    def spec_repo(self, acs):
+        """Repo on feat/x with SPEC.md written."""
         self.init_repo()
         self.write_spec(acs)
-        if dirty:
-            self.put("sub/dirty.txt", "x\n")
-        r = self.approve(*opts, **kw)
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        return r
-
-    def records(self):
-        state = self.home / ".local" / "state" / "ac-run"
-        return sorted(state.glob("*.json")) if state.is_dir() else []
 
     def result(self, out, ac):
         for line in out.splitlines():
@@ -196,8 +143,7 @@ class Fixture(unittest.TestCase):
 
     def assert_clean_lint(self, r):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        lines = r.stdout.strip().splitlines()
-        self.assertTrue(lines and lines[-1] == HUMAN, r.stdout)
+        self.assertIn("lint clean", r.stdout)
 
     def assert_lint_error(self, r, pattern):
         out = r.stdout + r.stderr
@@ -231,7 +177,6 @@ Stop one client from exhausting export workers. Success: >10 req/min from one ke
   verify: `pytest -q tests/test_export_limit.py::test_other_keys_ok`
 - AC-3: Existing export tests still pass
   verify: `pytest -q tests/test_export.py`
-  baseline: pass
 - AC-4: Limit is documented in the API docs
   verify: `rg -q "429" docs/api/export.md`
 - AC-5: Error message reads well to a human
@@ -301,12 +246,10 @@ class SpecLoopCases(Fixture):
             text = text.replace(old, new)
         self.assert_clean_lint(self.lint_text(text))
 
-    # AC-3, AC-4: no matching approval record means nothing runs
-    def test_trust_unapproved(self):
-        self.init_repo()
-        self.write_spec([(1, "touch sentinel.txt")])
-        c = self.check()
-        self.assertEqual(c.returncode, 3, c.stdout + c.stderr)
+    # A malformed spec runs nothing, and lint never runs a command
+    def test_malformed_runs_nothing(self):
+        self.spec_repo([(1, "touch sentinel.txt")])
+        self.assert_clean_lint(self.lint())
         self.assertFalse((self.repo / "sentinel.txt").exists())
         spec = self.repo / "SPEC.md"
         spec.write_bytes(spec.read_bytes().replace(b"Make the fixture", b"Make \xff\xfe the fixture"))
@@ -317,123 +260,6 @@ class SpecLoopCases(Fixture):
                 self.assertIn("SPEC.md", out)
                 self.assertNotIn("Traceback", out)
                 self.assertFalse((self.repo / "sentinel.txt").exists())
-        with self.subTest("record without baseline key"):
-            self.fresh()
-            self.approved([(1, "test -f README.md")])
-            (rec,) = self.records()
-            rec.write_text("{}")
-            c = self.check()
-            out = c.stdout + c.stderr
-            self.assertNotIn("Traceback", out)
-            self.assertEqual(self.result(c.stdout, "AC-1"), "PASS (no baseline)", out)
-
-    def test_trust_hashmismatch(self):
-        verify = "`touch first.txt`\n"
-        cases = [("verify edited", [(1, "touch first.txt")],
-                  lambda t: t.replace("touch first.txt", "touch second.txt")),
-                 ("baseline added", [(1, "touch first.txt")],
-                  lambda t: t.replace(verify, verify + "  baseline: pass\n")),
-                 ("baseline removed", [(1, "touch first.txt", True)],
-                  lambda t: t.replace("  baseline: pass\n", ""))]
-        for name, acs, edit in cases:
-            with self.subTest(name):
-                self.fresh()
-                self.approved(acs)
-                (self.repo / "first.txt").unlink(missing_ok=True)  # baseline ran it
-                spec = self.repo / "SPEC.md"
-                before = spec.read_text()
-                spec.write_text(edit(before))
-                self.assertNotEqual(spec.read_text(), before)
-                c = self.check()
-                self.assertEqual(c.returncode, 3, c.stdout + c.stderr)
-                for f in ("first.txt", "second.txt"):
-                    self.assertFalse((self.repo / f).exists(), f)
-
-    # AC-5: approve
-    def test_approve_yes(self):
-        self.approved([(1, "test -f impl.txt")])
-        recs = self.records()
-        self.assertEqual(len(recs), 1, recs)
-        self.assertRegex(recs[0].name, r"^[0-9a-f]{64}\.json$")
-        text = (self.repo / "SPEC.md").read_text()
-        self.assertRegex(text, r"(?m)^status: approved$")
-        self.assertNotRegex(text, r"(?m)^status: draft$")
-        with self.subTest("SPEC.md changed while approve ran"):
-            self.fresh()
-            self.init_repo()
-            self.write_spec([(1, "printf x >> SPEC.md")])  # baseline edits the spec
-            r = self.approve()
-            out = r.stdout + r.stderr
-            self.assertEqual(r.returncode, 1, out)
-            self.assertIn("changed since it was read", out)
-            self.assertEqual(self.records(), [])
-            self.assertTrue((self.repo / "SPEC.md").read_text().endswith("x"), "edit lost")
-        with self.subTest("CRLF bytes preserved"):
-            self.fresh()
-            self.init_repo()
-            original = spec_text([(1, "true")]).replace("\n", "\r\n").encode()
-            (self.repo / "SPEC.md").write_bytes(original)
-            r = self.approve()
-            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-            self.assertEqual((self.repo / "SPEC.md").read_bytes(),
-                             original.replace(b"status: draft\r\n", b"status: approved\r\n"))
-        with self.subTest("read-only SPEC.md"):
-            self.fresh()
-            self.init_repo()
-            self.write_spec([(1, "true")])
-            (self.repo / "SPEC.md").chmod(0o444)
-            r = self.approve()
-            out = r.stdout + r.stderr
-            self.assertNotIn("Traceback", out)
-            self.assertIn(r.returncode, (0, 1), out)
-            self.assertIn("by hand", out)
-
-    def ready(self):
-        state = self.home / ".local" / "state" / "ac-run" / "ready"
-        return sorted(state.glob("*.json")) if state.is_dir() else []
-
-    def test_lint_marks_draft_ready(self):
-        self.init_repo()
-        self.write_spec([(1, "touch sentinel.txt")])
-        r = self.run_spec("lint", "SPEC.md")
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        [marker] = self.ready()
-        data = json.loads(marker.read_text())
-        self.assertEqual(data["branch"], "feat/x")
-        self.assertEqual(Path(data["spec"]), (self.repo / "SPEC.md").resolve())
-        self.assertEqual(marker.stem, data["hash"])
-        self.assertFalse((self.repo / "sentinel.txt").exists())
-
-    def lint_then(self, act):
-        self.init_repo()
-        self.write_spec([(1, "true")])
-        self.run_spec("lint", "SPEC.md")
-        self.assertEqual(len(self.ready()), 1)
-        r = act()
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertEqual(self.ready(), [])
-
-    def test_approve_clears_ready(self):
-        self.lint_then(self.approve)
-
-    def test_reject_clears_ready(self):
-        self.lint_then(lambda: self.run_spec("reject", "SPEC.md"))
-
-    def test_lint_approved_spec_not_ready(self):
-        self.approved([(1, "true")])
-        self.run_spec("lint", "SPEC.md")
-        self.assertEqual(self.ready(), [])
-
-    def test_show_prints_summary_runs_nothing(self):
-        self.init_repo()
-        self.write_spec([(1, "touch sentinel.txt")])
-        before = (self.repo / "SPEC.md").read_bytes()
-        r = self.run_spec("show", "SPEC.md")
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn("runs: touch sentinel.txt", r.stdout)
-        self.assertFalse((self.repo / "sentinel.txt").exists())
-        self.assertEqual(self.records(), [])
-        self.assertEqual((self.repo / "SPEC.md").read_bytes(), before)
 
     # AC-6: branch check
     def test_branch_lint_mismatch(self):
@@ -445,7 +271,7 @@ class SpecLoopCases(Fixture):
                       "current branch is feat/x", r.stdout + r.stderr)
 
     def test_branch_check_mismatch(self):
-        self.approved([(1, "true")])
+        self.spec_repo([(1, "true")])
         n = line_of((self.repo / "SPEC.md").read_text(), "branch:")
         self.git("checkout", "-q", "-b", "feat/z")
         c = self.check()
@@ -462,7 +288,7 @@ class SpecLoopCases(Fixture):
         self.assertIn(f"SPEC.md:{line_of(text, 'branch:')}: detached HEAD; check out branch feat/x",
                       r.stdout + r.stderr)
 
-    # AC-7: classification against the baseline taken at approve
+    # AC-7: classification
     def assert_check(self, expected, code, *opts, **kw):
         c = self.check(*opts, **kw)
         out = c.stdout + c.stderr
@@ -472,51 +298,32 @@ class SpecLoopCases(Fixture):
         return c
 
     def test_classify_pass(self):
-        r = self.approved([(1, "test -f impl.txt"), (2, "test -f impl2.txt", True)])
-        self.assertIn("WARN AC-2 marked baseline: pass but fails now", r.stdout + r.stderr)
-        self.put("impl.txt", "")
-        self.put("impl2.txt", "")
+        # AC-2 runs whole: the command is first-to-last backtick, not the first backtick pair
+        self.spec_repo([(1, "test -f README.md"),
+                        (2, 'test "`echo ok`" = ok && touch ran.txt')])
         c = self.assert_check({"AC-1": "PASS", "AC-2": "PASS"}, 0)
         self.assertIn("| AC | Result | Exit | Seconds |", c.stdout)
-        self.assertRegex(c.stdout, r"(?m)^approved: \S+")
-
-    def test_classify_kept(self):
-        self.approved([(1, "test -f README.md", True)])
-        self.assert_check({"AC-1": "PASS (kept)"}, 0)
-
-    def test_classify_presatisfied(self):
-        self.approved([(1, "test -f README.md")])
-        self.assert_check({"AC-1": "PRE-SATISFIED"}, 1)
-
-    def test_classify_nobaseline(self):
-        # AC-2 runs whole: the command is first-to-last backtick, not the first backtick pair
-        r = self.approved([(1, "test -f impl.txt"),
-                           (2, 'test "`echo ok`" = ok && touch ran.txt')], dirty=True)
-        self.assertIn("baseline skipped: tree has changes", r.stdout + r.stderr)
-        self.put("impl.txt", "")
-        self.assert_check({"AC-1": "PASS (no baseline)", "AC-2": "PASS (no baseline)"}, 0)
         self.assertTrue((self.repo / "ran.txt").exists())
 
     def test_classify_fail(self):
-        self.approved([(1, "test -f impl.txt")])
+        self.spec_repo([(1, "test -f impl.txt")])
         self.assert_check({"AC-1": "FAIL"}, 1)
         with self.subTest("about 5 MB of output"):
             self.fresh()
-            self.approved([(1, "yes 0123456789 | head -n 500000; exit 1")], dirty=True)
+            self.spec_repo([(1, "yes 0123456789 | head -n 500000; exit 1")])
             c = self.assert_check({"AC-1": "FAIL"}, 1)
             self.assertIn("| AC | Result | Exit | Seconds |", c.stdout)
             self.assertLessEqual(c.stdout.count("0123456789"), 40)
 
     def test_classify_manual(self):
-        self.approved([(1, "manual - wording judgement"), (2, "test -f impl.txt")])
+        self.spec_repo([(1, "manual - wording judgement"), (2, "test -f impl.txt")])
         self.put("impl.txt", "")
         self.assert_check({"AC-1": "MANUAL", "AC-2": "PASS"}, 0)
 
     # AC-8: timeout kills the whole process group
     def test_timeout_killpg(self):
-        self.approved([(1, "echo $$ > pid.txt; sleep 30 & sleep 30")], opts=("--timeout", "1"))
+        self.spec_repo([(1, "echo $$ > pid.txt; sleep 30 & sleep 30")])
         pidfile = self.repo / "pid.txt"
-        pidfile.unlink(missing_ok=True)
         start = time.monotonic()
         self.assert_check({"AC-1": "TIMEOUT"}, 1, "--timeout", "1")
         self.assertLess(time.monotonic() - start, 3)
@@ -535,7 +342,7 @@ class SpecLoopCases(Fixture):
             self.fresh()
             py = ("import os,sys,time; os.fork() and sys.exit(0); os.setsid(); "
                   "open('esc.pid','w').write(str(os.getpid())); time.sleep(20)")
-            self.approved([(1, f"{sys.executable} -c \"{py}\" ; exit 0")], dirty=True)
+            self.spec_repo([(1, f"{sys.executable} -c \"{py}\" ; exit 0")])
             self.addCleanup(self.kill_pidfile, self.repo / "esc.pid")
             start = time.monotonic()
             c = self.check("--timeout", "2", timeout=30)
@@ -546,10 +353,9 @@ class SpecLoopCases(Fixture):
             self.result(c.stdout, "AC-1")
         with self.subTest("background child killed after a normal exit"):
             self.fresh()
-            self.approved([(1, "(sleep 1; touch LATE) & true")], dirty=True)
+            self.spec_repo([(1, "(sleep 1; touch LATE) & true")])
             c = self.check()
-            self.assertIn(self.result(c.stdout, "AC-1"), ("PASS", "PASS (no baseline)"),
-                          c.stdout + c.stderr)
+            self.assertEqual(self.result(c.stdout, "AC-1"), "PASS", c.stdout + c.stderr)
             time.sleep(2.5)
             self.assertFalse((self.repo / "LATE").exists(), "background child outlived check")
 
@@ -560,10 +366,10 @@ class SpecLoopCases(Fixture):
     # AC-9: env scrubbed, cwd is the repo root even when invoked from a subdir
     def test_env_scrub_cwd(self):
         secret = {"FAKE_SECRET": "leak"}
-        self.approved([(1, 'test -z "$FAKE_SECRET" && test -f SPEC.md')], dirty=True,
-                      extra_env=secret)
+        self.spec_repo([(1, 'test -z "$FAKE_SECRET" && test -f SPEC.md')])
+        (self.repo / "sub").mkdir()
         c = self.run_spec("check", "../SPEC.md", cwd=self.repo / "sub", extra_env=secret)
-        self.assertEqual(self.result(c.stdout, "AC-1"), "PASS (no baseline)", c.stdout + c.stderr)
+        self.assertEqual(self.result(c.stdout, "AC-1"), "PASS", c.stdout + c.stderr)
         self.assertEqual(c.returncode, 0, c.stdout + c.stderr)
 
     # AC-10: floor-guard
@@ -717,74 +523,11 @@ class SpecLoopCases(Fixture):
         end = lines.index("```", starts[0] + 1)
         self.lint_file_example(path, "\n".join(lines[starts[0] + 1:end]) + "\n")
 
-    def test_lint_prints_reject_line(self):
-        r = self.lint_text(spec_text([(1, "true")]))
-        self.assert_clean_lint(r)
-        self.assertIn("~/dotfiles/GenAI/scripts/spec reject SPEC.md", r.stdout)
-
-    def test_approve_summary(self):
-        self.init_repo()
-        self.put("SPEC.md", spec_text([(1, "touch sentinel.txt"), (2, "manual - wording"),
-                                       (3, "true", True)]))
-        r = self.approve()
-        out = r.stdout + r.stderr
-        self.assertEqual(r.returncode, 0, out)
-        self.assertEqual(len(self.records()), 1)
-        for text in ("runs: touch sentinel.txt", "checked by a human: manual - wording",
-                     "must keep passing", "status: approved"):
-            self.assertIn(text, r.stdout)
-        self.assertNotIn("[y/N]", r.stdout)
-        self.assertNotIn("\x1b", r.stdout)
-
-    def test_reject(self):
-        self.approved([(1, "touch ran.txt")])
-        (self.repo / "ran.txt").unlink(missing_ok=True)  # baseline ran it
-        for want in ("removed record", "no approval record"):
-            with self.subTest(want):
-                r = self.run_spec("reject", "SPEC.md")
-                out = r.stdout + r.stderr
-                self.assertEqual(r.returncode, 0, out)
-                self.assertEqual(len(r.stdout.strip().splitlines()), 1, out)
-                self.assertIn(want, out)
-                self.assertEqual(self.records(), [])
-                self.assertRegex((self.repo / "SPEC.md").read_text(), r"(?m)^status: draft$")
-        self.assertEqual(self.check().returncode, 3)
-        self.assertFalse((self.repo / "ran.txt").exists())
-
-    def test_status(self):
-        self.init_repo()
-        self.write_spec([(1, "true")])
-        c = self.run_spec("status", "SPEC.md")
-        self.assertEqual(c.returncode, 3, c.stdout + c.stderr)
-        self.assertIn("draft (no record)", c.stdout)
-        self.approve()
-        c = self.run_spec("status", "SPEC.md")
-        self.assertEqual(c.returncode, 0, c.stdout + c.stderr)
-        self.assertIn("approved (record matches)", c.stdout)
-        spec = self.repo / "SPEC.md"
-        spec.write_text(spec.read_text().replace("`true`", "`false`"))
-        c = self.run_spec("status", "SPEC.md")
-        self.assertEqual(c.returncode, 3, c.stdout + c.stderr)
-        self.assertIn("stale (spec changed since approval; approve again)", c.stdout)
-
-    def test_status_defaults_to_spec_md(self):
-        self.approved([(1, "true")])
-        c = self.run_spec("status")
-        self.assertEqual(c.returncode, 0, c.stdout + c.stderr)
-        self.assertIn("approved (record matches)", c.stdout)
-
-    def test_compatibility_shim_matches_spec(self):
-        self.approved([(1, "true")])
-        direct = self.run_spec("status", "SPEC.md")
-        shim = self.run_shim("status", "SPEC.md")
-        self.assertEqual((shim.returncode, shim.stdout, shim.stderr),
-                         (direct.returncode, direct.stdout, direct.stderr))
-
     def read_record(self, path):
         return json.loads(Path(path).read_text())
 
     def test_check_record_written_on_pass(self):
-        self.approved([(1, "true", True), (2, "manual: look at it")])
+        self.spec_repo([(1, "true"), (2, "manual: look at it")])
         out = self.tmp / "rec-pass.json"
         c = self.check("--record", str(out))
         self.assertEqual(c.returncode, 0, c.stdout + c.stderr)
@@ -797,7 +540,7 @@ class SpecLoopCases(Fixture):
         self.assertEqual(rec["acs"]["AC-2"]["result"], "manual")
 
     def test_check_record_written_on_fail(self):
-        self.approved([(1, "test -f impl.txt")])
+        self.spec_repo([(1, "test -f impl.txt")])
         out = self.tmp / "rec-fail.json"
         c = self.check("--record", str(out))
         self.assertEqual(c.returncode, 1, c.stdout + c.stderr)
@@ -806,60 +549,43 @@ class SpecLoopCases(Fixture):
         self.assertEqual(rec["acs"]["AC-1"]["result"], "fail")
         self.assertIsInstance(rec["acs"]["AC-1"]["tail"], str)
 
-    def test_check_record_without_approval(self):
-        self.init_repo()
-        self.write_spec([(1, "true")])
-        out = self.tmp / "nested" / "rec-none.json"
-        c = self.check("--record", str(out))
-        self.assertEqual(c.returncode, 3, c.stdout + c.stderr)
-        rec = self.read_record(out)
-        self.assertEqual(rec["exit"], 3)
-        self.assertEqual(rec["acs"], {})
-
-    # check --done: a passing approved spec with no manual ACs becomes status: done
-    def test_done_marks_a_passing_approved_spec(self):
-        self.approved([(1, "true", True)])
+    # check --done: a passing spec with no manual ACs becomes status: done
+    def test_done_marks_a_passing_spec(self):
+        self.spec_repo([(1, "true")])
+        original = spec_text([(1, "true")]).replace("\n", "\r\n").encode()
         spec = self.repo / "SPEC.md"
-        self.assertRegex(spec.read_text(), r"(?m)^status: approved$")
+        spec.write_bytes(original)
         c = self.check("--done")
         out = c.stdout + c.stderr
         self.assertEqual(c.returncode, 0, out)
         self.assertIn("status: done", out)
-        self.assertRegex(spec.read_text(), r"(?m)^status: done$")
-        s = self.run_spec("status", "SPEC.md")
-        self.assertEqual(s.returncode, 0, s.stdout + s.stderr)
-        self.assertIn("done (record matches)", s.stdout)
+        self.assertEqual(spec.read_bytes(),
+                         original.replace(b"status: draft\r\n", b"status: done\r\n"))
 
     def test_done_leaves_the_file_alone(self):
         cases = [
-            ("failing AC", lambda: self.approved([(1, "false")]), 1, "not marked done"),
-            ("manual AC", lambda: self.approved([(1, "true", True), (2, "manual: look")]),
-             0, "1 manual AC"),
-            ("draft spec", None, 0, "status is draft"),
-            ("missing record", None, 3, "no approval record"),
+            ("failing AC", [(1, "false")], 1, "not marked done"),
+            ("manual AC", [(1, "true"), (2, "manual: look")], 0, "1 manual AC"),
+            ("spec changed by its own AC", [(1, "printf x >> SPEC.md")], 0, "changed or is not writable"),
+            ("read-only SPEC.md", [(1, "true")], 0, "changed or is not writable"),
         ]
-        for name, setup, want_code, want_out in cases:
+        for name, acs, want_code, want_out in cases:
             with self.subTest(name):
                 self.fresh()
-                if setup is None:
-                    self.init_repo()
-                    self.write_spec([(1, "true", True)])
-                    if name == "draft spec":  # approved, then the status line is set back
-                        self.approve()
-                        spec = self.repo / "SPEC.md"
-                        spec.write_text(spec.read_text().replace("status: approved", "status: draft"))
-                else:
-                    setup()
+                self.spec_repo(acs)
                 spec = self.repo / "SPEC.md"
                 before = spec.read_bytes()
+                if name == "read-only SPEC.md":
+                    spec.chmod(0o444)
                 c = self.check("--done")
                 out = c.stdout + c.stderr
                 self.assertEqual(c.returncode, want_code, out)
                 self.assertIn(want_out, out)
-                self.assertEqual(spec.read_bytes(), before, out)
+                self.assertNotIn("Traceback", out)
+                self.assertEqual(spec.read_bytes().removesuffix(b"x"), before, out)
 
     def test_check_without_done_never_marks_done(self):
-        self.approved([(1, "true", True)])
+        self.spec_repo([(1, "true")])
         spec = self.repo / "SPEC.md"
         before = spec.read_bytes()
         c = self.check()
@@ -875,58 +601,6 @@ class SpecLoopCases(Fixture):
                 out = r.stdout + r.stderr
                 self.assertEqual(r.returncode, 0, out)
                 self.assertIn("lint clean", out)
-                self.assertNotIn(HUMAN, out)
-
-
-class SpecGateEvents(Fixture):
-    """approve and reject (the session-band buttons) log one gate event each; nothing else does."""
-
-    def setUp(self):
-        super().setUp()
-        self.state = self.tmp / "state"
-        self.env["XDG_STATE_HOME"] = str(self.state)
-
-    def events(self):
-        path = self.state / "herdr-mods" / "gate-events.jsonl"
-        return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
-
-    def assert_event(self, event, action, outcome):
-        self.assertEqual(set(event), {"ts", "gate", "action", "outcome", "target", "message"})
-        self.assertIsInstance(event["ts"], int)
-        self.assertEqual((event["gate"], event["action"], event["outcome"], event["target"]),
-                         ("spec", action, outcome, "repo/SPEC.md"))
-
-    def test_approve_and_reject_log_ok(self):
-        self.approved([(1, "true")])
-        r = self.run_spec("reject", "SPEC.md")
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        approve, reject = self.events()
-        self.assert_event(approve, "approve", "ok")
-        self.assert_event(reject, "deny", "ok")
-        self.assertIsNone(approve["message"])
-
-    def test_refused_approve_logs_the_lint_line(self):
-        self.init_repo()
-        self.write_spec([(1, "true")], branch="feat/other")
-        r = self.approve()
-        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
-        [event] = self.events()
-        self.assert_event(event, "approve", "refused")
-        self.assertIn("feat/other", event["message"])
-
-    def test_other_commands_log_nothing(self):
-        self.init_repo()
-        self.write_spec([(1, "true")])
-        for command in ("lint", "show", "status"):
-            self.run_spec(command, "SPEC.md")
-        self.assertEqual(self.events(), [])
-
-    def test_unwritable_state_dir_keeps_the_exit_code(self):
-        self.state.parent.mkdir(parents=True, exist_ok=True)
-        self.state.write_text("")  # a file where the state dir should be
-        r = self.approved([(1, "true")])
-        self.assertEqual(r.stderr, "")
-        self.assertIn("approved: record", r.stdout)
 
 
 if __name__ == "__main__":

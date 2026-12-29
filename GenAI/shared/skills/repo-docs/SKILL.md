@@ -59,7 +59,7 @@ reference an already durable tracked file or preserve unique necessary content
 as a reviewed durable record on the feature branch. Record commit/path, stable
 ID, parent task and summary. Merely linking into .claude/worktrees or ignored
 .agents is not preservation. Missing durable content blocks cleanup. This skill
-does not authorize pruning, push, publication or spec approval. Do not archive
+does not authorize pruning, push or publication. Do not archive
 an active SPEC early: obey existing check/floor-guard and last-commit archive
 rules. Preserve completed handoff conclusions, not raw conversations. Explicit
 human deletion rules still apply; no automatic retention/deletion is installed.

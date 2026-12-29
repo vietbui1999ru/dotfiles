@@ -21,8 +21,8 @@ Exit codes: 0 the fact held (or the step succeeded), 1 a contradiction, a failed
 step or a timeout, 2 a usage error.
 
 Every external command is reached through an env seam, so tests use stub binaries:
-PI_QUEUE_PUEUE, PI_QUEUE_GH, PI_QUEUE_AC_RUN, PI_QUEUE_PI_OUTCOME, PI_QUEUE_HERDR,
-PI_QUEUE_CLAUDE, PI_QUEUE_PI_VIEW. PI_QUEUE_STATE holds the events log and step
+PI_QUEUE_PUEUE, PI_QUEUE_GH, PI_QUEUE_PI_OUTCOME, PI_QUEUE_HERDR, PI_QUEUE_CLAUDE,
+PI_QUEUE_PI_VIEW. PI_QUEUE_STATE holds the events log and step
 files (`~/.local/state/pi-queue` by default).
 
 Person-only since S2b: Claude's Bash sandbox has no access to the pueue socket,
@@ -126,15 +126,6 @@ def fact_pr_merged(args):
     return "pending", f"pr {args[0]} {state or 'unknown'}"
 
 
-def fact_spec_approved(args):
-    result = run([binary("PI_QUEUE_AC_RUN", "spec"), "status", args[0]])
-    printed = result.stdout.strip().splitlines()
-    first = printed[0] if printed else ""
-    if result.returncode == 0 and first.startswith("approved"):
-        return "held", f"{args[0]} approved"
-    return "pending", f"{args[0]} {first or 'not approved'}"
-
-
 def fact_outcome(args):
     task, wanted = args
     result = run([binary("PI_QUEUE_PI_OUTCOME", "pi-outcome"), task, "--json"])
@@ -160,7 +151,6 @@ def fact_outcome(args):
 
 FACTS = {
     "pr-merged": (fact_pr_merged, 1),
-    "spec-approved": (fact_spec_approved, 1),
     "outcome": (fact_outcome, 2),
 }
 

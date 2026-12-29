@@ -13,7 +13,7 @@ const hotkeys = (node: unknown): string[] => {
   ]
 }
 
-const piKeys = 'j k g i r b f q x h p s y n t 1 2 3 4 5'.split(' ')
+const piKeys = 'j k g i r b f q x h p s y n t 1 2 3 4'.split(' ')
 const expectPiKeys = (node: unknown) => {
   const keys = hotkeys(node)
   for (const key of piKeys) expect(keys.filter(value => value === key)).toEqual([key])

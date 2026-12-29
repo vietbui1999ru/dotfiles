@@ -8,15 +8,6 @@
       {"name": "post", "each": "post", "executor": "shell", "worktree": "{repo}", "cmd": ["{post}"]}
     ]
   },
-  "spec-approved": {
-    "params": ["spec", "worktree", "brief"],
-    "optional": {"model": "opencode-go/deepseek-v4.1-flash:medium", "plan": ".pi/queue/plan-{session}.md"},
-    "steps": [
-      {"name": "wait-spec-approved", "executor": "wait", "fact": ["spec-approved", "{spec}"]},
-      {"name": "plan", "executor": "claude", "worktree": "{worktree}", "brief": "{brief}", "fallback": "wait"},
-      {"name": "dispatch", "executor": "pi", "worktree": "{worktree}", "model": "{model}", "brief": "{worktree}/{plan}"}
-    ]
-  },
   "pi-run-done": {
     "params": ["task", "worktree", "branch", "brief"],
     "steps": [

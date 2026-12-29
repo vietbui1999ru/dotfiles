@@ -30,15 +30,10 @@ test('first crossing is the long directive, then the short re-fire', () => {
   expect(again.action === 'notify' && again.text).toContain('still 262.5K+')
 })
 
-test('agent tasks get the task-scoped directive', () => {
-  const r = softStop({ ...base, taskId: 'TASK-7' })
-  expect(r.action === 'notify' && r.text).toContain('.agents/claimed/TASK-7.state.md')
-})
-
 test('save-critical writes pass, by path and by Bash command', () => {
   expect(softStop({ ...base, tool: 'Write', filePath: '/r/.claude/session-state.md' })).toEqual({ action: 'pass' })
   expect(softStop({ ...base, tool: 'Write', filePath: '/u/memory/x.md' })).toEqual({ action: 'pass' })
-  expect(softStop({ ...base, tool: 'Bash', command: 'sed -i s/a/b/ .agents/claimed/T.state.md' })).toEqual({ action: 'pass' })
+  expect(softStop({ ...base, tool: 'Bash', command: 'sed -i s/a/b/ .claude/session-state.md' })).toEqual({ action: 'pass' })
   expect(softStop({ ...base, tool: 'Read', command: 'session-state.md' }).action).toBe('notify')
 })
 

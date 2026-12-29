@@ -1,16 +1,10 @@
 #!/usr/bin/env python3
-"""spec: lint, approve and check the acceptance criteria in SPEC.md.
+"""spec: lint and check the acceptance criteria in SPEC.md.
 
-lint     grammar and branch check; a clean draft is marked ready for the session-band prompt
-approve  records a hash and a baseline; the session-band Approve button runs it, no dialog
-show     prints the approval summary; runs nothing and writes nothing
-check    runs the approved verify commands and classifies them against the baseline;
-         --done marks a passing approved spec done
-reject   removes this spec's approval record, sets status: draft, runs nothing
-status   prints approved, done, draft or stale; exit 0 only when approved or done
+lint     grammar and branch check; runs nothing and writes nothing
+check    runs the verify commands and prints a result per AC; --done marks a passing spec done
 """
 import argparse
-import datetime
 import hashlib
 import json
 import os
@@ -22,13 +16,7 @@ import tempfile
 import time
 from pathlib import Path
 
-HUMAN = "Ready for approval: approve or deny in the session-band prompt or the /gates pane"
-REJECT = "Reject or revoke (runs nothing): ~/dotfiles/GenAI/scripts/spec reject SPEC.md"
-# The old directory name is kept so existing approval records stay valid.
-STATE = Path(os.path.expanduser("~")) / ".local" / "state" / "ac-run"
-# The session-band Approve and Deny buttons run these; each logs one gate event.
-GATE_ACTIONS = {"approve": "approve", "reject": "deny"}
-KEEP_ENV =("PATH", "HOME", "USER", "LANG", "LC_ALL", "TMPDIR", "TERM")
+KEEP_ENV = ("PATH", "HOME", "USER", "LANG", "LC_ALL", "TMPDIR", "TERM")
 SECTIONS = ("objective", "acceptance criteria", "boundaries", "open questions")
 SUBSECTIONS = ("always", "ask first", "never")
 AC_RE = re.compile(r"^- AC-(\d+):")
@@ -42,11 +30,6 @@ class Usage(Exception):
 def git(*args, cwd):
     r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
     return r.stdout.strip() if r.returncode == 0 else None
-
-
-def shown(s):
-    """Escape control characters so SPEC text cannot rewrite the approve prompt."""
-    return "".join(c if c.isprintable() else c.encode("unicode_escape").decode() for c in s)
 
 
 def parse(lines):
@@ -80,16 +63,10 @@ def parse(lines):
             continue
         m = AC_RE.match(line)
         if m:
-            ac = {"n": int(m.group(1)), "title": line[m.end():].strip(), "line": i,
-                  "verify": [], "baseline": ""}
+            ac = {"n": int(m.group(1)), "line": i, "verify": []}
             acs.append(ac)
         elif ac and line.strip().startswith("verify:"):
             ac["verify"].append((line.strip()[7:].strip(), i))
-        elif ac and line.strip().startswith("baseline:"):
-            value = line.strip()[9:].strip()
-            if value.lower() != "pass":
-                errors.append((i, f"AC-{ac['n']} baseline is {value!r}", "baseline: pass"))
-            ac["baseline"] = "pass"
     return front, sections, acs, errors
 
 
@@ -155,70 +132,19 @@ def load(path):
         raise Usage([f"{path}:{line}: branch: is {want}, current branch is {have}"])
     rel = os.path.relpath(Path(path).resolve(), Path(top).resolve())
     return {"path": path, "rel": rel, "top": top, "branch": want, "acs": acs, "raw": raw,
-            "status_line": front["status"][1],
-            "status": front["status"][0]}
+            "status_line": front["status"][1]}
 
 
 def cmd_lint(args):
     spec = load(args.spec)
     print(f"{args.spec}: {len(spec['acs'])} ACs, lint clean")
-    print(REJECT)
-    if spec["status"] == "draft":
-        mark_ready(spec)
-        print(HUMAN)
     return 0
-
-
-def ready_path(spec):
-    return STATE / "ready" / f"{spec_hash(spec)}.json"
-
-
-def mark_ready(spec):
-    """Leave a marker the session-band mod polls to pop its Approve/Deny prompt."""
-    marker = {"spec": str(Path(spec["path"]).resolve()), "rel": spec["rel"],
-              "branch": spec["branch"], "hash": spec_hash(spec),
-              "ts": datetime.datetime.now().astimezone().isoformat(timespec="seconds")}
-    try:
-        ready_path(spec).parent.mkdir(parents=True, exist_ok=True)
-        ready_path(spec).write_text(json.dumps(marker, indent=2) + "\n", encoding="utf-8")
-    except OSError as e:
-        print(f"spec: could not mark ready ({e.strerror}); approve from /gates", file=sys.stderr)
-
-
-def clear_ready(spec):
-    try:
-        ready_path(spec).unlink()
-    except OSError:
-        pass
 
 
 def spec_hash(spec):
     parts = [spec["rel"].strip(), spec["branch"].strip()]
-    parts += [f"AC-{a['n']}\t{a['raw'].strip()}\t{a['baseline'].strip()}" for a in spec["acs"]]
+    parts += [f"AC-{a['n']}\t{a['raw'].strip()}" for a in spec["acs"]]
     return hashlib.sha256("\n".join(parts).encode("utf-8")).hexdigest()
-
-
-def events_path():
-    """One JSON line per gate decision; a Herdr mod turns new lines into toasts."""
-    state = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local" / "state")
-    return Path(state) / "herdr-mods" / "gate-events.jsonl"
-
-
-def record_event(action, outcome, target, message):
-    """Best-effort and silent: a failed write never changes the command's output or exit code."""
-    line = json.dumps({"ts": int(time.time() * 1000), "gate": "spec", "action": action,
-                       "outcome": outcome, "target": target, "message": message})
-    try:
-        path = events_path()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("a", encoding="utf-8") as stream:
-            stream.write(line + "\n")
-    except Exception:
-        pass
-
-
-def record_path(spec):
-    return STATE / f"{spec_hash(spec)}.json"
 
 
 def set_status(spec, value):
@@ -232,83 +158,9 @@ def set_status(spec, value):
     lines[spec["status_line"] - 1] = f"status: {value}" + old[len(old.rstrip("\r\n")):]
     try:
         path.write_bytes("".join(lines).encode("utf-8"))
-    except OSError:  # read-only file; the record is already written
+    except OSError:  # read-only file
         return False
     return True
-
-
-def print_summary(spec, runnable):
-    print(f"Approve {spec['rel']} on branch {spec['branch']}: {len(spec['acs'])} ACs")
-    for ac in spec["acs"]:
-        print(f"\n  AC-{ac['n']}: {shown(ac['title']) or '(no title)'}")
-        if ac["cmd"] is None:
-            print(f"    checked by a human: {shown(ac['raw'])}")
-        else:
-            keep = "  (baseline: pass, must keep passing)" if ac["baseline"] == "pass" else ""
-            print(f"    runs: {shown(ac['cmd'])}{keep}")
-    print(f"\nApproving records the {len(runnable)} commands above (a hash of every verify "
-          "and baseline line), runs them once now for a baseline (skipped if the tree has "
-          "changes), and sets status: approved in SPEC.md. Editing a verify or baseline "
-          "line later voids the approval.")
-
-
-def cmd_show(args):
-    spec = load(args.spec)
-    print_summary(spec, [a for a in spec["acs"] if a["cmd"] is not None])
-    return 0
-
-
-def cmd_approve(args):
-    spec = load(args.spec)
-    runnable = [a for a in spec["acs"] if a["cmd"] is not None]
-    print_summary(spec, runnable)
-    rec = {"spec": spec["rel"], "branch": spec["branch"],
-           "approved": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
-           "baseline": take_baseline(spec, args.timeout)}
-    if Path(spec["path"]).read_bytes() != spec["raw"]:
-        print(f"not approved: {args.spec} changed since it was read; run approve again")
-        return 1
-    STATE.mkdir(parents=True, exist_ok=True)
-    record_path(spec).write_text(json.dumps(rec, indent=2) + "\n", encoding="utf-8")
-    if not set_status(spec, "approved"):
-        print(f"{args.spec} changed or is not writable; record written, "
-              "set status: approved by hand")
-    clear_ready(spec)
-    print(f"approved: record {record_path(spec)}")
-    print(REJECT)
-    return 0
-
-
-def cmd_reject(args):
-    spec = load(args.spec)
-    path = record_path(spec)
-    try:
-        path.unlink()
-        what = f"removed record {path}"
-    except FileNotFoundError:
-        what = "no approval record for these verify lines"
-    except OSError as e:
-        print(f"{args.spec}: cannot remove record {path}: {e.strerror}", file=sys.stderr)
-        return 1
-    clear_ready(spec)
-    status = "status: draft" if set_status(spec, "draft") else "set status: draft by hand"
-    print(f"rejected {args.spec}: {what}; {status}")
-    return 0
-
-
-def cmd_status(args):
-    spec = load(args.spec)
-    try:
-        json.loads(record_path(spec).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        if spec["status"] in ("approved", "done"):
-            print("stale (spec changed since approval; approve again)")
-        else:
-            print("draft (no record)")
-        return 3
-    print(f"{spec['status']} (record matches)" if spec["status"] == "done"
-          else "approved (record matches)")
-    return 0
 
 
 def run_one(cmd, top, timeout):
@@ -338,53 +190,8 @@ def run_one(cmd, top, timeout):
     return code, time.monotonic() - start, tail
 
 
-def base_ref(top):
-    for ref in ("origin/HEAD", "main", "master"):
-        mb = git("merge-base", "HEAD", ref, cwd=top)
-        if mb:
-            return mb
-    return None
-
-
-def tree_clean(spec):
-    """True when only SPEC.md differs from the merge-base (committed or not)."""
-    r = subprocess.run(["git", "status", "--porcelain", "--untracked-files=all"],
-                       cwd=spec["top"], capture_output=True, text=True)
-    if r.returncode or any(l[3:] != spec["rel"] for l in r.stdout.splitlines() if l):
-        return False
-    mb = base_ref(spec["top"])
-    if mb is None:
-        return False
-    r = subprocess.run(["git", "diff", "--quiet", mb, "HEAD", "--", ".", f":!{spec['rel']}"],
-                       cwd=spec["top"], capture_output=True)
-    return r.returncode == 0
-
-
-def take_baseline(spec, timeout):
-    runnable = [a for a in spec["acs"] if a["cmd"] is not None]
-    if not tree_clean(spec):
-        print("baseline skipped: tree has changes")
-        return {f"AC-{a['n']}": "unknown" for a in runnable}
-    baseline = {}
-    for a in runnable:
-        code = run_one(a["cmd"], spec["top"], timeout)[0]
-        baseline[f"AC-{a['n']}"] = "pass" if code == 0 else "fail"
-        if code != 0 and a["baseline"] == "pass":
-            print(f"WARN AC-{a['n']} marked baseline: pass but fails now")
-    return baseline
-
-
 def cmd_check(args):
     spec = load(args.spec)
-    try:
-        rec = json.loads(record_path(spec).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        print(f"{args.spec}: no approval record for these verify lines; "
-              "the root session records it after the critic accepts: ~/dotfiles/GenAI/scripts/spec approve SPEC.md", file=sys.stderr)
-        save_check(args.record, spec, 3, {})
-        return 3
-    rec = rec if isinstance(rec, dict) else {}
-    baseline = rec.get("baseline") if isinstance(rec.get("baseline"), dict) else {}
     rows, failed, tails, saved = [], False, [], {}
     for a in spec["acs"]:
         name = f"AC-{a['n']}"
@@ -393,10 +200,10 @@ def cmd_check(args):
             saved[name] = {"result": "manual"}
             continue
         code, secs, tail = run_one(a["cmd"], spec["top"], args.timeout)
-        result = classify(code, baseline.get(name, "unknown"), a["baseline"] == "pass")
-        failed |= result in ("FAIL", "TIMEOUT", "PRE-SATISFIED")
+        result = classify(code)
+        failed |= result in ("FAIL", "TIMEOUT")
         rows.append((name, result, "-" if code is None else str(code), f"{secs:.1f}"))
-        saved[name] = {"result": RECORD_RESULT.get(result, "pass")}
+        saved[name] = {"result": "pass" if result == "PASS" else "fail"}
         if result in ("FAIL", "TIMEOUT"):
             tails.append((name, tail))
             saved[name]["tail"] = "\n".join(tail)
@@ -404,7 +211,6 @@ def cmd_check(args):
     print("|---|---|---|---|")
     for row in rows:
         print("| " + " | ".join(row) + " |")
-    print(f"\napproved: {rec.get('approved', 'unknown')}")
     for name, tail in tails:
         print(f"\n{name} output (last 40 lines):\n```\n" + "\n".join(tail) + "\n```")
     code = 1 if failed else 0
@@ -415,12 +221,10 @@ def cmd_check(args):
 
 
 def mark_done(args, spec, code):
-    """With check --done, set status: done only for a passing approved spec with no manual AC."""
+    """With check --done, set status: done only for a passing spec with no manual AC."""
     manual = sum(1 for a in spec["acs"] if a["cmd"] is None)
     if code != 0:
         print(f"not marked done: check exited {code}")
-    elif spec["status"] != "approved":
-        print(f"not marked done: status is {spec['status']}, not approved")
     elif manual:
         print(f"not marked done: {manual} manual AC{'s' if manual != 1 else ''}; "
               "a human sets status: done by hand")
@@ -428,10 +232,6 @@ def mark_done(args, spec, code):
         print("status: done")
     else:
         print(f"not marked done: {args.spec} changed or is not writable")
-
-
-# The saved result names; every PASS variant is "pass".
-RECORD_RESULT = {"FAIL": "fail", "TIMEOUT": "fail", "PRE-SATISFIED": "pre-satisfied"}
 
 
 def save_check(path, spec, code, acs):
@@ -445,45 +245,30 @@ def save_check(path, spec, code, acs):
     out.write_text(json.dumps(rec, indent=2) + "\n", encoding="utf-8")
 
 
-def classify(code, baseline, keep):
+def classify(code):
     if code is None:
         return "TIMEOUT"
-    if code != 0:
-        return "FAIL"
-    if baseline == "unknown":
-        return "PASS (no baseline)"
-    if baseline == "pass":
-        return "PASS (kept)" if keep else "PRE-SATISFIED"
-    return "PASS"
+    return "PASS" if code == 0 else "FAIL"
 
 
 def main():
     ap = argparse.ArgumentParser(prog="spec", description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("lint", "approve", "check", "reject", "status", "show"):
+    for name in ("lint", "check"):
         p = sub.add_parser(name)
-        if name in ("approve", "check"):
-            p.add_argument("--timeout", type=int, default=120, help="seconds per AC (default 120)")
         if name == "check":
+            p.add_argument("--timeout", type=int, default=120, help="seconds per AC (default 120)")
             p.add_argument("--record", metavar="FILE", help="also write the result to FILE as JSON")
             p.add_argument("--done", action="store_true",
-                           help="mark a passing approved spec status: done")
+                           help="mark a passing spec status: done")
         p.add_argument("spec", metavar="SPEC_PATH", nargs="?", default="SPEC.md")
     args = ap.parse_args()
-    handler = {"lint": cmd_lint, "approve": cmd_approve, "check": cmd_check,
-               "reject": cmd_reject, "status": cmd_status, "show": cmd_show}[args.cmd]
-    message = None
+    handler = {"lint": cmd_lint, "check": cmd_check}[args.cmd]
     try:
-        code = handler(args)
+        return handler(args)
     except Usage as e:
         print("\n".join(e.args[0]), file=sys.stderr)
-        code, message = 2, e.args[0][0]
-    if args.cmd in GATE_ACTIONS:
-        spec = Path(args.spec).resolve()
-        record_event(GATE_ACTIONS[args.cmd], "ok" if code == 0 else "refused",
-                     f"{spec.parent.name}/{spec.name}",
-                     None if code == 0 else message or f"spec {args.cmd} exited {code}")
-    return code
+        return 2
 
 
 if __name__ == "__main__":

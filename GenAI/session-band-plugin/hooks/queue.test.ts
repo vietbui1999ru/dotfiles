@@ -15,10 +15,10 @@ test('groups q: tasks by session in queue order, ignoring every other task', () 
   const groups = queueGroups([
     task(9, 'q:s1:pr-merge:pull', 'Running'),
     task(3, 'edit-a'),
-    task(2, 'q:s2:spec-approved:plan'),
+    task(2, 'q:s2:sample:plan'),
     task(7, 'q:s1:pr-merge:wait-pr-merged'),
     task(5, undefined),
-    task(11, 'q:s2:spec-approved:dispatch', 'Paused'),
+    task(11, 'q:s2:sample:dispatch', 'Paused'),
     // A q: label that is not session:template:step is not a queue row.
     task(12, 'q:s1'),
     task(13, 'q:s1:pr-merge'),
@@ -28,8 +28,8 @@ test('groups q: tasks by session in queue order, ignoring every other task', () 
     {
       session: 's2',
       rows: [
-        { id: 2, template: 'spec-approved', step: 'plan', state: 'Queued' },
-        { id: 11, template: 'spec-approved', step: 'dispatch', state: 'Paused' },
+        { id: 2, template: 'sample', step: 'plan', state: 'Queued' },
+        { id: 11, template: 'sample', step: 'dispatch', state: 'Paused' },
       ],
     },
     {

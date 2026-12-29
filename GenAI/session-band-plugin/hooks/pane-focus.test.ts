@@ -5,7 +5,6 @@ const panes = [
   { id: 'pi-history', prefix: 'pi-history-key', title: 'Pi history' },
   { id: 'worktrees', prefix: 'wt-key', title: 'Worktrees' },
   { id: 'draft-prs', prefix: 'pr-key', title: 'Draft PRs' },
-  { id: 'gates', prefix: 'gates-key', title: 'Gates' },
 ]
 const refused = 'Clear the prompt first: ctrl+x b focuses the pane only from an empty prompt.'
 const cases = [

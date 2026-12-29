@@ -15,8 +15,6 @@ import { register as registerFocusPane } from './focus-pane.tsx'
 import { PANE as BLOCKS_PANE, register as registerSafetyBlocks } from './safety-blocks.tsx'
 import { loadSessionBlocks, pendingCount } from './safety-blocks'
 import { onSessionStart as lifecycleSessionStart, register as registerLifecycle } from './lifecycle.tsx'
-import { register as registerGates } from './gates.tsx'
-import { captureSpecSession, onSpecReadySessionStart } from './spec-ready.tsx'
 import { summarize, type TrackedTask } from './handoff'
 import type { PiProgress } from './pisession'
 import { shortDir, shortModel, whole } from './format'
@@ -131,7 +129,6 @@ export const register: Register = on => {
   registerFocusPane(on)
   registerSafetyBlocks(on)
   registerLifecycle(on)
-  registerGates(on)
   registerSendIt(on)
 
   // The settings fallback only matters before the first prompt.compose names the style.
@@ -140,7 +137,6 @@ export const register: Register = on => {
 
   on('session.start', async ($, e, next) => {
     captureSession(e.isInteractive)
-    captureSpecSession(e.isInteractive)
     // A heartbeat failure must not cost the session its command registrations (F3).
     await startHeartbeat($).catch(() => undefined)
     // A settings read failure leaves send-it off for this session rather than failing the start.
@@ -150,7 +146,6 @@ export const register: Register = on => {
     await $.command.register({ name: 'worktrees', description: 'Open the worktrees and branches pane' })
     await $.command.register({ name: 'draft-prs', description: 'Open the draft PRs pane: open drafts, ready PRs and merges from the last 7 days' })
     await $.command.register({ name: BLOCKS_PANE.command, description: "Open the blocks pane: this session's bash-safety blocks, o marks ok, f marks false-positive" })
-    await $.command.register({ name: 'gates', description: 'Open spec approvals across worktrees' })
     await $.command.register({ name: 'send-it', description: 'Turn send-it mode on or off for this repo, or show its state', argumentHint: 'on|off|status' })
     const current = await $.session.usage()
     await Promise.all([
@@ -158,7 +153,6 @@ export const register: Register = on => {
       refreshGit($),
     ])
     await lifecycleSessionStart($).catch(() => undefined)
-    onSpecReadySessionStart($)
 
     return next(e)
   })

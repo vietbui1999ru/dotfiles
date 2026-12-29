@@ -1,3 +1,0 @@
-#!/bin/sh
-# Compatibility name for GenAI/scripts/spec; prefer `spec <verb>`.
-exec "$(dirname "$0")/spec" "$@"

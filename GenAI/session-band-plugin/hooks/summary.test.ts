@@ -8,7 +8,6 @@ import {
   isRealWork,
   MIN_PROMPTS_FOR_REAL_WORK,
   parseReply,
-  taskStateFile,
   type DigestMessage,
 } from './summary'
 
@@ -117,15 +116,6 @@ test('parseReply rejects a reply missing the goal line or a heading', () => {
 
   const missingHeading = 'GOAL: x\n## Completed\n- a'
   expect(parseReply(missingHeading)).toBeUndefined()
-})
-
-test('taskStateFile wraps frontmatter around the body', () => {
-  const file = taskStateFile('TASK-7', '## Completed\n- done')
-
-  expect(file.startsWith('---\n')).toBe(true)
-  expect(file).toContain('status: active')
-  expect(file).toContain('agent_task: TASK-7')
-  expect(file).toContain('\n---\n\n## Completed\n- done\n')
 })
 
 test('extractSavedPath picks the sessions path out of agent-session output', () => {

@@ -51,7 +51,7 @@ link_shared_skill() {
 	echo "✓ ~/.agents/skills/$name → GenAI/shared/skills/$name"
 }
 
-for shared_skill in approval-workflow delegate-pi kanban-status grill-me verify-spec pele design-brief repo-docs context-switch; do
+for shared_skill in approval-workflow delegate-pi grill-me verify-spec pele design-brief repo-docs context-switch; do
 	link_shared_skill "$shared_skill"
 done
 

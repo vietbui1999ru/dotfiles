@@ -224,10 +224,9 @@ class PiQueue(unittest.TestCase):
     # --- AC-13 (Task 1, kept) ----------------------------------------------
 
     def test_commandr_unhooked(self):
-        # AC-13: Commandr's task bus is retired; the pueue queue replaces it.
+        # AC-13: Commandr's task bus is removed; the pueue queue replaces it.
         defaults = (REPO / "shared" / "agent-workflow.default.json").read_text()
-        self.assertIs(json.loads(defaults).get("commandr"), False)
-        self.assertNotIn("repos/Commandr", defaults)
+        self.assertNotIn("commandr", defaults.lower())
         settings = (REPO / "claude" / ".claude" / "settings.json").read_text()
         self.assertNotIn("commandr", settings.lower())
         repo_ts = (REPO / "session-band-plugin" / "hooks" / "repo.ts").read_text()
@@ -243,10 +242,6 @@ class PiQueue(unittest.TestCase):
             "pr-merge": (
                 ["pr=7", "repo=/repo", "post=echo one; echo two"],
                 ["wait-pr-merged", "pull", "post-1", "post-2"],
-            ),
-            "spec-approved": (
-                ["spec=SPEC.md", "worktree=/wt", "brief=/wt/brief.md"],
-                ["wait-spec-approved", "plan", "dispatch"],
             ),
             "pi-run-done": (
                 ["task=3", "worktree=/wt", "branch=feat/x", "brief=/wt/brief.md"],
@@ -296,7 +291,6 @@ class PiQueue(unittest.TestCase):
     def test_executor_per_step(self):
         # AC-7: every step names exactly one executor; shell has no model.
         self.add("pr-merge", "session=s1", "pr=7", "repo=/repo")
-        self.add("spec-approved", "session=s1", "spec=SPEC.md", "worktree=/wt", "brief=/wt/brief.md")
         self.add("pi-run-done", "session=s1", "task=3", "worktree=/wt", "branch=feat/x", "brief=/wt/brief.md")
         self.add("checks-exhausted", "session=s1", "task=3")
         files = self.step_files()
@@ -315,10 +309,7 @@ class PiQueue(unittest.TestCase):
                 self.assertTrue(step["brief"], label)
                 self.assertIn(step["fallback"], {"wait", "sonnet", "opus"}, label)
 
-        # The plan's pi dispatch names its default model and the claude review waits.
-        dispatch = files["q:s1:spec-approved:dispatch"]
-        self.assertEqual(dispatch["model"], "opencode-go/deepseek-v4.1-flash:medium")
-        self.assertEqual(files["q:s1:spec-approved:plan"]["fallback"], "wait")
+        # The claude review waits.
         self.assertEqual(files["q:s1:pi-run-done:review"]["fallback"], "wait")
 
         # Seams: template shell steps call the configured gh and herdr, not the bare names.
@@ -331,10 +322,10 @@ class PiQueue(unittest.TestCase):
 
     def claude_step(self, **overrides):
         step = {
-            "label": "q:s1:spec-approved:plan",
+            "label": "q:s1:sample:plan",
             "session": "s1",
             "workflow": "gated",
-            "template": "spec-approved",
+            "template": "sample",
             "step": "plan",
             "executor": "claude",
             "brief": str(self.tmp / "brief.md"),
@@ -382,10 +373,10 @@ class PiQueue(unittest.TestCase):
 
     def pi_step(self, **overrides):
         step = {
-            "label": "q:s1:spec-approved:dispatch",
+            "label": "q:s1:sample:dispatch",
             "session": "s1",
             "workflow": "gated",
-            "template": "spec-approved",
+            "template": "sample",
             "step": "dispatch",
             "executor": "pi",
             "model": "opencode-go/deepseek-v4.1-flash:medium",
@@ -408,17 +399,17 @@ class PiQueue(unittest.TestCase):
     def test_failed_event_has_reason(self):
         # AC-8: a failed event says why; done and started events carry no reason.
         self.run_step({**self.pi_step(executor="shell", cmd=["exit 3"], worktree="",
-                                      label="q:s1:spec-approved:shell"), "executor": "shell"})
+                                      label="q:s1:sample:shell"), "executor": "shell"})
         failed = [item for item in self.events() if item.get("event") == "failed"]
         self.assertTrue(failed)
         self.assertTrue(failed[-1].get("reason"), failed[-1])
 
-        self.run_step({**self.pi_step(executor="mystery", label="q:s1:spec-approved:mystery")})
+        self.run_step({**self.pi_step(executor="mystery", label="q:s1:sample:mystery")})
         failed = [item for item in self.events() if item.get("event") == "failed"]
         self.assertTrue(all(isinstance(item.get("reason"), str) and item["reason"] for item in failed))
 
         self.run_step({**self.pi_step(executor="shell", cmd=["true"], worktree="",
-                                      label="q:s1:spec-approved:ok")})
+                                      label="q:s1:sample:ok")})
         for item in self.events():
             if item.get("event") in ("started", "done"):
                 self.assertNotIn("reason", item)
@@ -428,7 +419,7 @@ class PiQueue(unittest.TestCase):
         self.fixture("tasks.json", {"4": {"id": 4, "label": "pi", "path": str(self.tmp / "wt"),
                                          "group": "default", "command": "pi ...",
                                          "status": {"Running": {"start": "2026-10-30T00:00:00Z"}}}})
-        step = self.pi_step(session="sess-busy-1234", template="spec-approved", step="dispatch")
+        step = self.pi_step(session="sess-busy-1234", template="sample", step="dispatch")
         result = self.run_step(step)
         self.assertNotEqual(result.returncode, 0)
         failed = [item for item in self.events() if item.get("event") == "failed"][-1]
@@ -438,7 +429,7 @@ class PiQueue(unittest.TestCase):
         self.assertEqual(entry["rule"], "queue-worktree-busy")
         self.assertEqual(Path(entry["cwd"]).resolve(), (self.tmp / "wt").resolve())
         self.assertEqual(entry["session"], "sess-busy-1234")
-        self.assertEqual(entry["command"], "pi-queue spec-approved:dispatch")
+        self.assertEqual(entry["command"], "pi-queue sample:dispatch")
         self.assertIn("already runs pueue task", entry["reason"])
 
     def test_worktree_guard(self):
@@ -508,7 +499,7 @@ class PiQueue(unittest.TestCase):
         checks = self.home / ".local" / "state" / "pi-checks"
         checks.mkdir(parents=True, exist_ok=True)
         dispatch = self.pi_step()
-        session_id = "pueue-s1-spec-approved-dispatch"
+        session_id = "pueue-s1-sample-dispatch"
         (checks / f"{session_id}.json").write_text(json.dumps({"round": 2}))
         result = self.run_step(dispatch)
         self.assertEqual(result.returncode, 0, result.stderr)

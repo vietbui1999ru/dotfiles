@@ -116,11 +116,6 @@ export const parseReply = (text: string): ParsedSummary | undefined => {
   return { goal, body }
 }
 
-// A task worktree's state file: frontmatter first (startup rules read it),
-// then the summary body.
-export const taskStateFile = (taskId: string, body: string): string =>
-  `---\nstatus: active\nagent_task: ${taskId}\n---\n\n${body}\n`
-
 // `agent-session save` prints "✓ Saved: <path>"; this picks the path back out.
 export const extractSavedPath = (stdout: string): string | undefined =>
   /\.agents\/sessions\/[^\s]*\.md/.exec(stdout)?.[0]

@@ -6,12 +6,11 @@ import {
 } from "node:http";
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { readdir, readFile, stat } from "node:fs/promises";
+import { readdir, stat } from "node:fs/promises";
 import { basename, join, relative, resolve } from "node:path";
 import { homedir } from "node:os";
 import { promisify } from "node:util";
 import {
-	commandrBus,
 	gitSnapshot,
 	readJsonObject,
 } from "../extensions/git-helpers";
@@ -76,46 +75,6 @@ function sendJson(res: ServerResponse, status: number, body: unknown): void {
 function sendHtml(res: ServerResponse, body: string): void {
 	res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
 	res.end(body);
-}
-
-async function laneFiles(dir: string): Promise<string[]> {
-	try {
-		return (await readdir(dir)).filter((x) => x.endsWith(".md")).sort();
-	} catch {
-		return [];
-	}
-}
-
-async function commandrTasks(cwd: string) {
-	const bus = await commandrBus(cwd);
-	if (!bus) return { bus: null, inbox: [], claimed: [], done: [] };
-	return {
-		bus,
-		inbox: await laneFiles(join(bus, "inbox")),
-		claimed: await laneFiles(join(bus, "claimed")),
-		done: await laneFiles(join(bus, "done")),
-	};
-}
-
-async function commandrEvents(cwd: string) {
-	const bus = await commandrBus(cwd);
-	if (!bus) return [];
-	try {
-		const raw = await readFile(join(bus, "events.jsonl"), "utf8");
-		return raw
-			.split("\n")
-			.filter(Boolean)
-			.slice(-200)
-			.flatMap((line) => {
-				try {
-					return [JSON.parse(line)];
-				} catch {
-					return [{ parse_error: line }];
-				}
-			});
-	} catch {
-		return [];
-	}
 }
 
 function expandVault(path?: string): string {
@@ -187,8 +146,8 @@ function page(): string {
 	return `<!doctype html>
 <html><head><meta charset="utf-8"><title>Pi Cockpit</title>
 <style>
-body{font:14px ui-monospace,SFMono-Regular,Menlo,monospace;background:#1e2030;color:#cad3f5;margin:0;padding:16px}h1{margin:0 0 12px}.grid{display:grid;grid-template-columns:repeat(3,minmax(280px,1fr));gap:12px}.card{background:#24273a;border:1px solid #494d64;border-radius:8px;padding:12px;min-height:220px;max-height:46vh;overflow:auto}button{background:#8aadf4;color:#111;border:0;border-radius:4px;padding:4px 8px;margin-left:8px;cursor:pointer}pre{white-space:pre-wrap}.muted{color:#6e738d}.error{color:#ed8796}.item{border-bottom:1px solid #363a4f;padding:6px 0}.path{overflow-wrap:anywhere}</style>
-</head><body><h1>Pi Local Cockpit</h1><p class="muted">Commandr bus • Git worktrees • Obsidian notes • <span id="status">loading…</span><button id="refreshBtn">refresh now</button></p><div class="grid"><div class="card"><h2>Commandr</h2><pre id="tasks">loading…</pre></div><div class="card"><h2>Git</h2><pre id="git">loading…</pre></div><div class="card"><h2>Obsidian Notes</h2><div id="notes">loading…</div></div></div><div class="card" style="margin-top:12px"><h2>Events</h2><pre id="events">loading…</pre></div>
+body{font:14px ui-monospace,SFMono-Regular,Menlo,monospace;background:#1e2030;color:#cad3f5;margin:0;padding:16px}h1{margin:0 0 12px}.grid{display:grid;grid-template-columns:repeat(2,minmax(280px,1fr));gap:12px}.card{background:#24273a;border:1px solid #494d64;border-radius:8px;padding:12px;min-height:220px;max-height:46vh;overflow:auto}button{background:#8aadf4;color:#111;border:0;border-radius:4px;padding:4px 8px;margin-left:8px;cursor:pointer}pre{white-space:pre-wrap}.muted{color:#6e738d}.error{color:#ed8796}.item{border-bottom:1px solid #363a4f;padding:6px 0}.path{overflow-wrap:anywhere}</style>
+</head><body><h1>Pi Local Cockpit</h1><p class="muted">Git worktrees • Obsidian notes • <span id="status">loading…</span><button id="refreshBtn">refresh now</button></p><div class="grid"><div class="card"><h2>Git</h2><pre id="git">loading…</pre></div><div class="card"><h2>Obsidian Notes</h2><div id="notes">loading…</div></div></div>
 <script>
 const REFRESH_MS=60000;
 const el=(id)=>document.getElementById(id);
@@ -219,10 +178,8 @@ async function refresh(reason='manual'){
  el('status').textContent='refreshing…';
  try{
   await Promise.all([
-   loadOne('tasks','/api/commandr/tasks'),
    loadOne('git','/api/git/worktrees',(git)=>({defaultBranch:git.defaultBranch,worktrees:git.worktrees?.map(w=>({path:w.relPath,branch:w.branch,dirty:w.dirty,stale:w.stale,age:w.lastCommitRelative}))})),
    j('/api/obsidian/notes').then((x)=>{el('notes').classList.remove('error');renderNotes(x);return x}).catch((e)=>{el('notes').textContent=String(e);el('notes').classList.add('error');return null}),
-   loadOne('events','/api/commandr/events',(events)=>Array.isArray(events)?events.slice(-50):events),
   ]);
   el('status').textContent='updated '+new Date().toLocaleTimeString()+' ('+reason+'; next ~'+Math.round(REFRESH_MS/60000)+'m)';
  } finally {
@@ -264,10 +221,6 @@ async function route(
 	if (url.pathname === "/") return sendHtml(res, page());
 	if (url.pathname === "/api/health")
 		return sendJson(res, 200, { ok: true, cwd, ts: new Date().toISOString() });
-	if (url.pathname === "/api/commandr/tasks")
-		return sendJson(res, 200, await commandrTasks(cwd));
-	if (url.pathname === "/api/commandr/events")
-		return sendJson(res, 200, await commandrEvents(cwd));
 	if (url.pathname === "/api/git/worktrees")
 		return sendJson(res, 200, await gitSnapshot(cwd, cfg.gitview || {}));
 	if (url.pathname === "/api/obsidian/notes")
@@ -382,7 +335,7 @@ export default function piControlPlane(pi: ExtensionAPI) {
 
 	pi.registerCommand("control-plane", {
 		description:
-			"Start/open local Commandr + DiffViewer + Obsidian control plane.",
+			"Start/open local DiffViewer + Obsidian control plane.",
 		handler: async (_args, ctx) => openControlPlane(ctx),
 	});
 	pi.registerCommand("cp", {

@@ -1,16 +1,9 @@
 // Pure logic for the gate guard extension, with no Pi import, so `bun test` can
 // load it outside a Pi session.
 //
-// A worker never runs the approval gate (GenAI/scripts/spec approve).
-// Spec approval through harness.tools.spec.record_approval()
-// belongs to the root session after the critic accepts the spec (agent-harness
-// #106). Every Pi session is a worker, so Pi never calls it. An agent can skip a
-// gate three ways: run approve or record_approval() itself, write
-// the approval record the gate would have written, or edit the gate or its guards.
-// This refuses all three, best effort: a path assembled at run time is not caught,
-// and a bash command that rewrites a guard file in place (sed -i) is not judged.
-// A record_approval() call inside a script file that bash runs is not caught.
-// A bare record_approval mention (rg, git grep) stays open.
+// Every Pi session is a worker, so Pi never edits the files that check or guard its
+// work. Best effort: a path assembled at run time is not caught, and a bash command
+// that rewrites a guard file in place (sed -i) is not judged.
 
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
@@ -23,25 +16,13 @@ export interface CallLike {
 
 const EDIT_TOOLS = new Set(["write", "edit"]);
 
-// Records the gate writes: spec approvals.
-const STATE = [/\/\.local\/state\/ac-run(?:\/|$)/];
-
-// Files that hold the gates and the guards, in any checkout of dotfiles.
+// Files that hold the checks and the guards, in any checkout of dotfiles.
 const GUARDS = [
 	/\/\.claude\/settings(?:\.local)?\.json$/,
 	/\/\.claude\/hooks\//,
 	/\/dotfiles\/(?:.+\/)?scripts\/spec$/,
 	/\/dotfiles\/(?:.+\/)?pi\/\.pi\/agent\/extensions\/(?:.+\/)?(?:secrets|gate)-guard[^/]*$/,
 	/\/dotfiles\/(?:.+\/)?codex-guardrails-plugin\/hooks\//,
-];
-
-// Bash text: the state directories by any home spelling, an approve call, or a
-// record_approval() call or import.
-const BASH = [
-	/\.local\/state\/ac-run\b/,
-	/\bspec\s+approve\b/,
-	/\brecord_approval\s*\(/,
-	/\bimport\b[^\n;]*\brecord_approval\b/,
 ];
 
 function candidates(raw: string, home: string, cwd: string): string[] {
@@ -55,20 +36,13 @@ function candidates(raw: string, home: string, cwd: string): string[] {
 	return out;
 }
 
-/** True when a write or edit targets gate state or a guard file. */
+/** True when a write or edit targets a guard file. */
 export function protectedTarget(raw: string, home: string = homedir(), cwd: string = process.cwd()): boolean {
-	return candidates(raw, home, cwd).some((p) => [...STATE, ...GUARDS].some((re) => re.test(p)));
-}
-
-/** True when bash text names gate state or runs an approve, quotes and backslashes dropped. */
-export function bashReachesGate(command: string): boolean {
-	const bare = command.replace(/[\\'"]/g, "");
-	return BASH.some((re) => re.test(bare));
+	return candidates(raw, home, cwd).some((p) => GUARDS.some((re) => re.test(p)));
 }
 
 /** True when the call must be refused. */
 export function gateBlocked(call: CallLike, home: string = homedir(), cwd: string = process.cwd()): boolean {
-	const { path, command } = call.input;
-	if (EDIT_TOOLS.has(call.toolName) && typeof path === "string" && protectedTarget(path, home, cwd)) return true;
-	return call.toolName === "bash" && typeof command === "string" && bashReachesGate(command);
+	const { path } = call.input;
+	return EDIT_TOOLS.has(call.toolName) && typeof path === "string" && protectedTarget(path, home, cwd);
 }

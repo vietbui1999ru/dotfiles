@@ -6,17 +6,15 @@ Source of truth: `GenAI/shared/workflow.md` in dotfiles. It records the current 
 - User: files issues, reviews and merges every PR on GitHub, runs the host gates, tests results.
 - Root session: drafts specs and plans, dispatches workers, verifies results, integrates, opens PRs. It runs Opus for all turns (agent-harness D75).
 - Checkpoints: the root session runs each checkpoint as an Opus subagent with no conversation history. The checkpoints are the spec critic and the verification before the PR.
-- Critic: reads the spec draft. It accepts the draft, sends it back with findings, or asks for one review round.
+- Critic: reads the spec draft. It returns findings, or asks for one review round. The root session fixes the findings; no approval is recorded.
 - Review round: other models review the draft. Use it only for tools with missing or stale documentation, and for security checks inside the blast radius of the change.
 - Search, explore, fetch and report jobs: `opencode-go/claude-haiku-5-5` with thinking off, through `bin/claude-oc -p`. An in-session Explore agent uses Haiku.
 - Implementation workers: Claude Haiku with effort medium, one worktree and one task each. The root session starts each worker with the Agent tool and `isolation: "worktree"`. The `agentguard` hook denies any other model or effort.
 - Sonnet writes no implementation code.
 - Workers never message each other. A worker sends a request to the root session. The root session changes the contract and sends a notice to the affected workers.
 
-## Approvals and merges
-- Agents approve specs. After the critic accepts a spec, the root session calls `harness.tools.spec.record_approval()` for it.
-- A GitHub comment or a worker report is not a critic acceptance. The user and the agent share one GitHub account.
-- If the spec hash changes after approval, run the critic again. Record a new approval only when the critic accepts.
+## Specs and merges
+- A spec needs no approval. Work starts when the spec passes the lint.
 - Auto-merge is off by default. Only the user runs `bin/automerge on` or `bin/automerge off`. When auto-merge is off, the user reviews and merges every PR on GitHub.
 - When auto-merge is on, the root session may merge a low tier PR after its checks pass. It never merges a PR labeled `tier:sensitive`, and it never merges through `gh api`.
 - A PR with the label `tier:sensitive` needs a full human review before the merge.
@@ -24,14 +22,14 @@ Source of truth: `GenAI/shared/workflow.md` in dotfiles. It records the current 
 
 ## Flow per issue
 1. Create a worktree `$HOME/repos/<repo>-worktrees/<n>-<slug>` on branch `issue/<n>-<slug>`. Keep the main checkout on `main`. A session in an isolated worktree does not do steps 1 and 10.
-2. Draft the spec. After the critic accepts it, run the spec lint. Report the hash and the tier.
-3. When the critic accepts the spec, the root session calls `record_approval()`. Then write the task plan. Run the plan check and fix every violation.
+2. Draft the spec. Fix the findings of the critic. Run the spec lint. Report the hash and the tier.
+3. When the spec passes the lint, write the task plan. Run the plan check and fix every violation.
 4. Commit the stub: the spec, the plan, the contract tests and the signatures. The subject starts with `stub:`. Workers do not edit stub tests.
 5. Dispatch the tasks in parallel. Give each worker its packet, its scope and the trailer block.
 6. Re-run every task check. Compare each task branch with the stub signatures for contract drift. A worker report stays a claim until its checks pass again.
 7. Merge the task branches. Run every spec AC, every repo check and the spec check. Run them in a temporary detached worktree of the merged commit. A check must not move refs.
 8. The verification checkpoint reads the spec, the merged diff and the check output. After it passes, open the PR. Wait for CI with `gh pr checks <n> --watch --required`. Never hide stderr in a wait loop.
-9. Confirm the approval record matches the spec hash at the PR head. Confirm the PR head is the commit that the verification checkpoint read. Confirm the branch is up to date and CI passes. Then ask the user to merge the PR, unless auto-merge is on and the PR is low tier. A PR with the label `tier:sensitive` needs a full human review.
+9. Confirm the PR head is the commit that the verification checkpoint read. Confirm the branch is up to date and CI passes. Then ask the user to merge the PR, unless auto-merge is on and the PR is low tier. A PR with the label `tier:sensitive` needs a full human review.
 10. Remove the worktrees and branches. Update the handoff file.
 
 ## Plan rules

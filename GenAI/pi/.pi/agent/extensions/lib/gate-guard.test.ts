@@ -8,42 +8,13 @@ const HOME = "/home/tester";
 const CWD = "/home/tester/dotfiles";
 const call = (toolName: string, input: Record<string, unknown>) => gateBlocked({ toolName, input }, HOME, CWD);
 
-test("refuses approve calls and bash that names approval records", () => {
-	for (const command of [
-		"~/dotfiles/GenAI/scripts/spec approve SPEC.md",
-		"python3 GenAI/scripts/spec approve SPEC.md",
-		'bash -c "GenAI/scripts/spec approve SPEC.md"',
-		"$HOME/dotfiles/GenAI/scripts/spec  approve SPEC.md",
-		"echo '{}' > ~/.local/state/ac-run/x.json",
-	]) assert.equal(call("bash", { command }), true, command);
-});
-
-test("refuses a bash call that calls or imports record_approval", () => {
-	for (const command of [
-		`python3 -c "from harness.tools.spec import record_approval; record_approval('SPEC.md')"`,
-		"python3 -c 'import harness.tools.spec as s; s.record_approval(p)'",
-		'uv run python -c "from harness.tools.spec import (record_approval as r); r(x)"',
-		"python3 - <<EOF\nfrom harness.tools import spec\nspec.record_approval ( 'a' )\nEOF",
-	]) assert.equal(call("bash", { command }), true, command);
-});
-
-test("a bare record_approval mention stays open for search and tests", () => {
-	for (const command of [
-		"rg record_approval harness/",
-		"git grep -n record_approval",
-		"python3 -m unittest tests/test_spec.py",
-		"sed -n 1,40p harness/tools/spec.py",
-	]) assert.equal(call("bash", { command }), false, command);
-});
-
-test("leaves other gate subcommands and plain work alone", () => {
-	for (const command of ["GenAI/scripts/spec status SPEC.md", "GenAI/scripts/spec check SPEC.md", "rg approved docs"])
+test("leaves bash alone", () => {
+	for (const command of ["GenAI/scripts/spec check SPEC.md", "rg approved docs"])
 		assert.equal(call("bash", { command }), false, command);
 });
 
-test("refuses writes and edits to approval records and guard files", () => {
+test("refuses writes and edits to guard files", () => {
 	for (const path of [
-		"~/.local/state/ac-run/abc.json",
 		"/home/tester/dotfiles/GenAI/scripts/spec",
 		"/home/tester/dotfiles/.claude/worktrees/wt/scripts/spec",
 		"GenAI/claude/.claude/settings.json",

@@ -80,11 +80,6 @@ export type SafetyBlockRow = SafetyBlock & { verdict?: SafetyVerdict }
 // The Blocks pane: this session's bash-safety blocks, newest first, with any human verdict.
 export type SafetyBlocksState = { loading: boolean; rows: SafetyBlockRow[]; selected?: string }
 
-// The gates pane (hooks/gates.ts, gates.tsx): specs awaiting approval.
-export type SpecState = 'draft' | 'approved' | 'stale' | 'invalid'
-export type SpecRow = { key: string; worktree: string; branch: string; path: string; rel: string; state?: SpecState; error?: string }
-export type GatesState = { rows: SpecRow[]; headers: Record<string, string>; selected?: string; detail?: string; busy: string[]; last: Record<string, string>; confirm?: string }
-
 // The focus board (hooks/focus.ts) as `GenAI/scripts/focus status --json` prints it, and its pane.
 // `read_only` is set only when a cwd was passed to status.
 export type FocusItem = { key: string; stage: string }
@@ -134,7 +129,6 @@ declare module 'claude-code' {
       history: HistoryState
       worktrees: WorktreeState
       draftPrs: DraftPrsState
-      gates: GatesState
       sendIt: boolean
       safetyBlocks: SafetyBlocksState
       blastFacts: PreviewFacts | null

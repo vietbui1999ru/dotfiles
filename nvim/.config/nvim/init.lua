@@ -411,57 +411,10 @@ vim.api.nvim_create_autocmd("VimEnter", {
 
 		vim.cmd.packadd("lualine.nvim")
 
-		local workflow_ok, workflow = pcall(require, "custom.agent_workflow")
-		local function workflow_enabled(key)
-			return workflow_ok and workflow.enabled(key)
-		end
-		local function commandr_ready()
-			return workflow_ok and workflow.commandr_ready()
-		end
-
-		local _cmd = { ts = 0, root = nil, result = "" }
-		vim.api.nvim_create_autocmd("DirChanged", {
-			callback = function()
-				_cmd.root = nil
-			end,
-		})
-		local function commandr_status()
-			-- throttle first: commandr_ready() shells out to git on every call
-			if os.time() - _cmd.ts < 2 then
-				return _cmd.result
-			end
-			_cmd.ts = os.time()
-			if not commandr_ready() then
-				_cmd.result = ""
-				return ""
-			end
-			if not _cmd.root then
-				local r = vim.fn.system("git rev-parse --show-toplevel 2>/dev/null"):gsub("\n", "")
-				if vim.v.shell_error == 0 and r ~= "" then
-					_cmd.root = r
-				end
-			end
-			if not _cmd.root then
-				_cmd.result = ""
-				return ""
-			end
-			local files = vim.fn.glob(_cmd.root .. "/.agents/claimed/*.md", false, true)
-			local tasks = {}
-			for _, f in ipairs(files) do
-				local name = vim.fn.fnamemodify(f, ":t:r")
-				local task_id = name:match("^[^_]+_[^_]+_(.+)$")
-				if task_id then
-					tasks[#tasks + 1] = task_id
-				end
-			end
-			_cmd.result = #tasks == 1 and ("[" .. tasks[1] .. "]") or #tasks > 1 and ("[" .. #tasks .. " tasks]") or ""
-			return _cmd.result
-		end
-
 		require("lualine").setup({
 			sections = {
 				lualine_a = { "mode" },
-				lualine_b = { "branch", "diff", "diagnostics", { commandr_status, color = { fg = "#cba6f7" } } },
+				lualine_b = { "branch", "diff", "diagnostics" },
 				lualine_c = {
 					"filename",
 					{
@@ -566,27 +519,13 @@ vim.api.nvim_create_autocmd("VimEnter", {
 		require("custom.plugins.tips")
 
 		require("custom.plugins.pi-status")
-		if commandr_ready() then
-			require("custom.plugins.commandr-board")
-			require("custom.plugins.evidence")
-		end
 
 		local wk_spec = {
 			{ "<leader>o", group = "[O]cto" },
 			{ "<leader>a", group = "[A]gent" },
 			{ "<leader>ay", desc = "Agent: yank file reference", mode = { "n", "v" } },
-		}
-		if commandr_ready() then
-			vim.list_extend(wk_spec, {
-				{ "<leader>ab", desc = "Commandr: open board" },
-				{ "<leader>ae", desc = "Evidence: LSP diagnostics" },
-				{ "<leader>ad", desc = "Evidence: DAP snapshot" },
-				{ "<leader>ah", desc = "Evidence: pin diff hunk" },
-			})
-		end
-		vim.list_extend(wk_spec, {
 			{ "<leader>as", desc = "Pi: list sessions" },
-		})
+		}
 		require("which-key").add(wk_spec)
 	end,
 })
