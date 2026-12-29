@@ -100,7 +100,7 @@ export const verifyLines = (text) => {
 };
 
 const failingRows = (acs) => Object.entries(acs ?? {})
-	.filter(([, row]) => row?.result === "fail" || row?.result === "pre-satisfied");
+	.filter(([, row]) => row?.result === "fail");
 
 /** One line per failing AC with its output tail, then the floor-guard findings. */
 export const steerMessage = (acs, verify, floorGuard) => {
