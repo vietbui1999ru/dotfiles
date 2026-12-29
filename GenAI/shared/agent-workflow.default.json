@@ -38,12 +38,5 @@
     "multiRepo": false,
     "repos": ["~/dotfiles"]
   },
-  "controlPlane": {
-    "enabled": false,
-    "host": "127.0.0.1",
-    "port": 3340,
-    "openBrowser": false,
-    "multiRepo": false
-  },
   "diffThemeOverride": true
 }

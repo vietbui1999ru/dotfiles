@@ -1,10 +1,10 @@
 # Plan Handoff
 
-After plan approval, dispatch to Pi by default — do not implement directly. Direct implementation is an exception; state why.
+When a plan is ready, show it in short form, say you are going ahead, and dispatch it to Pi in the same turn — do not implement directly. Do not wait for a yes; the user can interrupt or change it at any time. Ask only when an open question changes what gets built. Direct implementation is an exception; state why.
 
 Use `GenAI/shared/skills/delegate-pi/SKILL.md`. Use delegate mode (async through `pueue`) for one task; use parallel delegate mode for independent tasks. Interactive work the human intends to watch goes through pane mode via `GenAI/scripts/pane-handoff`, with the model asked for rather than assumed. Do not build new dispatch machinery.
 
-Dispatch approved file-backed plans through `pi-dispatch`, one task per plan:
+Dispatch file-backed plans through `pi-dispatch`, one task per plan:
 
 ```bash
 <home>/dotfiles/GenAI/scripts/pi-dispatch add --model <explicit-model> \
@@ -13,7 +13,7 @@ Dispatch approved file-backed plans through `pi-dispatch`, one task per plan:
 
 Spell the command exactly like this: the literal absolute path, unquoted, where `<home>` is this machine's home folder written out in full (for example `/Users/<user>` on macOS, `/home/<user>` on Linux), as the whole Bash command. Claude's sandbox exempts `pi-dispatch` by that literal text only. `$HOME/...`, `~/...`, a relative path, an env prefix or a chained second command all leave it sandboxed, and the dispatch then fails on the pueue socket. pi-dispatch prints `task=<id> slug=<slug> model=<model>`.
 
-pi-dispatch builds the pueue task: `pi-view --tui pi --model … --session-id pueue-<slug> -p "$(cat <task-file>)" < /dev/null`, run in `--cwd`. The task text is read inside the task, so it never sits in pueue's stored command. The slug, label and session id are generated fresh from the task file name for every dispatch. An approved plan is implementation, so it dispatches with the default `--mode tui`: from a herdr pane, the pane runs Pi's own interactive TUI on the plan, the person can steer and queue in it, and the task lasts until they quit Pi. Search, exploration, viewing and review dispatches pass `--mode view`, which only streams the transcript. Outside herdr both run as a plain dispatch. Every run goes through `pi-sandbox`.
+pi-dispatch builds the pueue task: `pi-view --tui pi --model … --session-id pueue-<slug> -p "$(cat <task-file>)" < /dev/null`, run in `--cwd`. The task text is read inside the task, so it never sits in pueue's stored command. The slug, label and session id are generated fresh from the task file name for every dispatch. A plan is implementation, so it dispatches with the default `--mode tui`: from a herdr pane, the pane runs Pi's own interactive TUI on the plan, the person can steer and queue in it, and the task lasts until they quit Pi. Search, exploration, viewing and review dispatches pass `--mode view`, which only streams the transcript. Outside herdr both run as a plain dispatch. Every run goes through `pi-sandbox`.
 
 `--cwd` must be an existing linked worktree at `<repo>/.claude/worktrees/<name>`, on a branch other than `main` or `master`: create it first (`jw new <branch>`) and run Pi inside it. Never ask Pi to create its own worktree. Set an explicit model (`--model`, which must be in Pi's `enabledModels`) or tier (`--tier high|medium|low`) per `model-routing.md`; never rely on defaults. The task file must be a regular file under 256 KiB inside the worktree, `~/.claude/plans` or `$TMPDIR`. From a Claude session, use the worktree or `~/.claude/plans`: pi-dispatch runs outside the sandbox with the person's own `$TMPDIR`, so the sandbox's temp folder is refused. Keep the worktree's branch name within 16 characters.
 

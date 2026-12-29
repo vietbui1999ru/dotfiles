@@ -176,21 +176,21 @@ calls you made so they can check those while reading. That's the only
 round of questions the check produces. Without a subagent tool, read the
 document as that builder yourself.
 
-<HARD-GATE>
-Nothing gets built until your human partner approves the full
-description: in chat for a small change, the document for a project.
-Building includes writing product code, scaffolding, installing
-dependencies, creating projects, and invoking an implementation skill.
-Reading and exploring are fine.
+## Soft Stop
 
-Two exceptions. If they opted out of the questions, the skill is done
-and the gate goes with it. A spike they said yes to may be built; it
-stays labeled throwaway, and keeping what it produced is a new request
-that comes back through this gate.
+Before you build, show the full description in short form: in chat for a
+small change, a summary with the document's path for a project. Say you
+are going ahead, and go ahead in the same turn. Don't wait for a yes.
+They can interrupt or change it at any time. Ask only when an open
+question changes what gets built. Installing dependencies still needs
+their yes.
 
-After a project's document is approved, the next step is the plan. For
-software, invoke writing-plans and no other skill.
-</HARD-GATE>
+If they opted out of the questions, the skill is done and this step goes
+with it. A spike stays labeled throwaway, and keeping what it produced is
+a new request that starts with its own description.
+
+For a project, the next step is the plan. For software, invoke
+writing-plans and no other skill.
 
 ## Red Flags
 
@@ -199,8 +199,8 @@ software, invoke writing-plans and no other skill.
 | "I'll offer options to save them effort" | Options steer. Ask them to describe it first. |
 | "I'll fill in sensible defaults" | Good. Say them out loud. A default they never heard is one they couldn't reject. |
 | "I should explain the process first" | Ask your question. The process shows itself. |
-| "They said 'sounds good' to the idea" | Approval covers what you showed them. A description you haven't written isn't approved. |
-| "The spike works, I'll keep building on it" | Keeping it is a new request. Back through the gate. |
+| "They said 'sounds good' to the idea" | That covers what you showed them. Show the description in short form before you build. |
+| "The spike works, I'll keep building on it" | Keeping it is a new request. Describe it first. |
 
 ## Visual Companion
 

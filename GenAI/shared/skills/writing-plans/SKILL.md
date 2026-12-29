@@ -178,24 +178,16 @@ If you find issues, fix them inline. No need to re-review — just fix and move 
 
 ## Execution Handoff
 
-After saving and self-reviewing the plan, link it for your human partner
-to read. If they have already explicitly supplied an execution method, ask
-them to review the plan and confirm it captures what they want; wait for that
-review before implementation, then use the preserved method. Otherwise, ask
-them to review the plan and choose an execution method before implementation.
+After saving and self-reviewing the plan, link it for your human partner,
+show it in short form, say you are going ahead, and start in the same turn.
+Don't wait for a yes; they can interrupt or change it at any time. Ask only
+when an open question changes what gets built.
 
-**When no execution method has already been supplied:**
-
-**"Plan complete and saved to `docs/plans/<filename>.md`. Please review the plan. Which execution approach would you prefer?**
+Use the execution method they already supplied. Otherwise pick one and say
+which, and why in one sentence:
 
 - **Subagent-driven** - A fresh subagent implements each task and a fresh reviewer checks it before the next one starts, then a whole-branch review at the end. Most thorough; costs a fresh context per task and per review.
 - **Pi dispatch (default)** - The plan file goes to Pi through pueue (delegate-pi, plan-handoff.md) in its own worktree; Pi commits as it works and Claude verifies the result. Cheapest on Claude usage; the plan must carry the whole design, since Pi works from it alone.
-
-**For this plan I recommend <one of the two>, because <one sentence from the plan: how much the tasks depend on each other's interfaces, how many there are, what a shipped mistake would cost>. Does the plan capture what you want, and which approach should we use?"**
-
-**When an execution method has already been supplied:**
-
-**"Plan complete and saved to `docs/plans/<filename>.md`. Please review the plan. Does it capture what you want?"**
 
 **If Subagent-driven chosen:**
 - **REQUIRED SUB-SKILL:** Use subagent-driven-development

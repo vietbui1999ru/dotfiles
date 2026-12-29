@@ -1,10 +1,6 @@
 # AI aliases and functions. .zshrc sources this after aliases.zsh and functions.zsh
 # and before headroom.zsh, which redefines codex().
 
-# Pi workflows
-alias picp='pi -e "$HOME/.pi/agent/extensions-available/pi-control-plane.ts"'
-alias pi-cp='pi -e "$HOME/.pi/agent/extensions-available/pi-control-plane.ts"'
-
 # Spec loop (alias, not PATH: GenAI/scripts/ also holds a firecrawl wrapper that would shadow the real CLI)
 alias spec="$HOME/dotfiles/GenAI/scripts/spec"
 alias floor-guard="$HOME/dotfiles/GenAI/scripts/floor-guard"

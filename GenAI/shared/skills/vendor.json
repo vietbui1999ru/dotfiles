@@ -9,12 +9,12 @@
     {
       "name": "writing-plans",
       "upstream": { "repo": "obra/superpowers", "path": "skills/writing-plans/SKILL.md", "sha": "bb92a77741419a4ab5f06e711a283343f1ada0c3" },
-      "notes": "Superpowers 7.0.0. Plans saved under docs/plans/. The Native execution option became Pi dispatch via delegate-pi (plan-handoff.md default); worktrees via git worktree add -b."
+      "notes": "Superpowers 7.0.0. Plans saved under docs/plans/. The Native execution option became Pi dispatch via delegate-pi (plan-handoff.md default); worktrees via git worktree add -b. The plan review wait became a soft stop: show it, pick the method, go ahead."
     },
     {
       "name": "brainstorming",
       "upstream": { "repo": "obra/superpowers", "path": "skills/brainstorming/SKILL.md", "sha": "bb92a77741419a4ab5f06e711a283343f1ada0c3" },
-      "notes": "Superpowers 7.0.0. Design docs saved under docs/plans/; writing-plans name unprefixed."
+      "notes": "Superpowers 7.0.0. Design docs saved under docs/plans/; writing-plans name unprefixed. The design approval hard gate became a soft stop: show it, say so, go ahead."
     },
     {
       "name": "verification-before-completion",

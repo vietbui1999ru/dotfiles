@@ -51,8 +51,9 @@ are the precedent to follow.)
 
 The rule must say, in the same terse style as `skill-invocation.md`:
 
-1. **Default after plan approval is dispatch, not implementation.** Claude packages the approved
-   plan and hands it to Pi. Implementing directly is the exception and needs a stated reason.
+1. **Default once a plan is ready is dispatch, not implementation.** Claude shows the plan in
+   short form, says it is going ahead, and hands it to Pi in the same turn, without waiting for a
+   yes. Implementing directly is the exception and needs a stated reason.
 2. **Use the existing skill.** `shared/skills/delegate-pi/SKILL.md` — *delegate mode* (async via
    `pueue`, which is installed) for one task, *parallel delegate mode* for independent tasks. Do not
    build new dispatch machinery.
@@ -79,7 +80,7 @@ The rule must say, in the same terse style as `skill-invocation.md`:
   skill-invocation") so the file keeps describing itself accurately.
 
 **Acceptance:** a new session lists `plan-handoff.md` among its loaded rules; asked to implement a
-multi-file feature after plan approval, Claude dispatches to Pi; asked to debug a failure, Claude
+multi-file feature, Claude shows the plan and dispatches to Pi; asked to debug a failure, Claude
 keeps the work.
 
 ---
@@ -136,7 +137,7 @@ Run all of it from `~/dotfiles`.
 | Part 1 | new session, any dir | opens in plan mode |
 | Part 1 escape hatch | scratch project with `defaultMode: "auto"` | opens in auto |
 | Part 2 | new session | `plan-handoff.md` among loaded rules |
-| Part 2 end-to-end | approve a plan | Claude dispatches to Pi, reports the pueue id |
+| Part 2 end-to-end | ask for a multi-file feature | Claude shows the plan, dispatches to Pi, reports the pueue id |
 | Part 2 negative | ask Claude to debug something | Claude keeps the work |
 | Part 3 | `npm run conformance` in the provider-governance package | passes |
 | Part 3 suite | `npm test` there | 123 pass |
@@ -150,7 +151,8 @@ Note: this shell's rtk wrapper discards exit codes at the top level. To check a 
 
 - **Council mode was removed (2026-11-30).** `delegate-pi` no longer has a council mode, so the
   missing `bin/council` engine from the Commandr repo is no longer an open item.
-- **Plan mode costs one approval per session.** Approving a plan exits plan mode and asks auto vs.
+- **Plan mode has its own exit prompt, once per session.** This is Claude Code's prompt, not a rule
+  of this workflow. Accepting it exits plan mode and asks auto vs.
   manual for the remainder. If the friction outweighs the benefit, the revert is one word in
   `settings.json`.
 - **Nine unpushed commits** sit on `main` from the preceding session. Consider pushing before Pi
