@@ -21,7 +21,7 @@ Read branch-local SPEC.md and linked plan before editing.
 Use `agent-session list <worktree>` and `show <note.md> <worktree>`; inspect
 worktree/head/branch metadata. Do not choose repository-wide newest active note
 blindly. Old notes lacking identity need a fresh explicit handoff in the target
-checkout. Storage is common repo .agents/sessions; .pi review state and task
+checkout. Storage is common repo .agents/sessions; the task
 SPEC/plan belong to the selected worktree, not the main checkout.
 
 ## Claude to Codex
