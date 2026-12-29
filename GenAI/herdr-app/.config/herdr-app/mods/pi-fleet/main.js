@@ -1,6 +1,6 @@
 // The Agents section of the sidebar: one list of every terminal agent (Claude, Codex, Pi,
 // others) with Herdr's status, grouping and click-to-focus. A Pi run keeps its own second
-// line (model, elapsed time) and its window, and its review actions sit in Needs review.
+// line (model, elapsed time) and its window.
 // Opened by herdr.json as the agents list and by herdr-pi.json as its one list. A copy opened
 // with props { role: "new" } is the dialog instead (new-dialog.js): it runs no sync or command loop.
 // Key commands (keys.json): pi-fleet.new opens the dialog, pi-fleet.next focuses the next run,
@@ -24,20 +24,12 @@ import {
 	home,
 	appHome,
 	nextCommand,
-	exec,
 	hc,
 	notify,
 	readTextFile,
-	writeTextFile,
 } from "herdr";
-import { piRows, planSync, nextAddress, windowSpec, duration, reviewRows, approveMessage, cleanupRows, removeMessage, canClose, mergeAgentRows, displayedOrder, subTree, pinnedFirst, byUrgency, pruneChanged, errorReport, reportDir, lastErrorPath, reportFileName, clearableRows, clearMessage } from "./logic.js";
+import { piRows, planSync, nextAddress, windowSpec, duration, canClose, mergeAgentRows, displayedOrder, subTree, pinnedFirst, byUrgency, pruneChanged, clearableRows, clearMessage } from "./logic.js";
 
-// Opens a run's changes in the Changes panel: picks the run for it, then shows the panel.
-function openRunChanges(run_) {
-	setShared("pi-changes.run", run_);
-	run("layout.select", { stack: "panel-body", child: "changes" });
-	run("layout.show", { id: "panel" });
-}
 import { newDialog, newDialogState } from "./new-dialog.js";
 
 // The agents mod's spinner and icon set, so this section reads like its neighbour.
@@ -58,13 +50,6 @@ const kidStatus = (k, listed) => {
 	if (s === "error") return "blocked";
 	if (s === "done") return "idle";
 	return s;
-};
-
-// The Remove button's label: busy while removing, "Remove?" while armed, else "Remove".
-const removeLabel = (busy, armed) => {
-	if (busy) return "Removing…";
-	if (armed) return "Remove?";
-	return "Remove";
 };
 
 // The agent's icon from the app's program table: a one-color glyph or a picture.
@@ -106,26 +91,6 @@ function readPins() {
 	}
 }
 
-// Copy an error report: write it to the reports folder and to last-error.md, put it on the
-// clipboard through herdr-copy, and toast the path. A failed copy still leaves the file.
-async function copyReport(report, action) {
-	const dir = reportDir(home());
-	await exec("mkdir", ["-p", dir]);
-	let path = `${dir}/${reportFileName("pi-fleet", action)}`;
-	for (let n = 2; (await readTextFile(path)) !== null; n++) path = `${dir}/${reportFileName("pi-fleet", action).replace(/\.md$/, `-${n}.md`)}`;
-	await writeTextFile(path, report, null);
-	const last = lastErrorPath(home());
-	await writeTextFile(last, report, await readTextFile(last));
-	const copied = await exec(`${home()}/dotfiles/scripts/herdr-copy`, [path], { timeout: 10000 }).then((r) => r.code === 0).catch(() => false);
-	notify({ title: copied ? "Error report copied" : "Error report saved", body: copied ? path : `Copy failed. The report is at ${path}`, level: copied ? "info" : "warning", timeout: 8000 });
-	return path;
-}
-
-// The report for a failed call: `raw` is what exec returned (or what threw), kept by the caller.
-function failureReport(action, target, raw, fallback, hint) {
-	return errorReport({ mod: "pi-fleet", action, target, argv: raw?.argv, cwd: raw?.cwd, code: raw?.code, stdout: raw?.stdout, stderr: raw?.stderr ?? fallback, hint });
-}
-
 export default class PiFleet extends View {
 	init(_props, cx) {
 		if (props()?.role === "new") {
@@ -145,11 +110,6 @@ export default class PiFleet extends View {
 		this.folded = new Set();
 		this.listed = new Map();
 		this.hovered = null;
-		this.reviews = [];
-		this.cleanup = [];
-		this.cleaning = false;
-		this.removing = undefined;
-		this.removeNote = undefined;
 		this.sync(cx);
 		cx.timer.every(2000, (cx) => this.sync(cx));
 		// The config decides whether a remote run opens a window here. The first sync runs before
@@ -159,8 +119,6 @@ export default class PiFleet extends View {
 			cx.notify();
 		});
 		cx.timer.every(30000, (cx) => cx.notify());
-		this.readReviews(cx);
-		cx.timer.every(60000, (cx) => this.readReviews(cx));
 		cx.spawn(async (cx) => {
 			for (;;) {
 				const c = await nextCommand();
@@ -299,31 +257,6 @@ export default class PiFleet extends View {
 		this.openNew();
 	}
 
-	// One read at a time. A failed read keeps the last rows. The full list (not --offline)
-	// is what finds squash-merged runs, so this read is slower.
-	async readReviews(cx) {
-		if (this.reviewBusy) return;
-		this.reviewBusy = true;
-		try {
-			const argv = ["list", "--global", "--json"];
-			const r = await exec(`${home()}/dotfiles/GenAI/scripts/agent-review`, argv, { timeout: 30000 });
-			if (r.code === 0) {
-				const entries = JSON.parse(r.stdout);
-				this.reviews = reviewRows(entries);
-				this.cleanup = cleanupRows(entries);
-				this.readNote = undefined;
-			} else {
-				this.readNote = { text: (r.stderr || r.stdout || `agent-review exited ${r.code}`).trim(), raw: { argv: [`${home()}/dotfiles/GenAI/scripts/agent-review`, ...argv], cwd: null, code: r.code, stdout: r.stdout, stderr: r.stderr } };
-			}
-		} catch (e) {
-			// Keep the last rows; the next read tries again. The failure is still reported.
-			this.readNote = { text: String(e?.message ?? e), raw: { argv: [`${home()}/dotfiles/GenAI/scripts/agent-review`, "list", "--global", "--json"], cwd: null, code: 1, stdout: "", stderr: String(e?.message ?? e) } };
-		} finally {
-			this.reviewBusy = false;
-			cx.notify();
-		}
-	}
-
 	// The clear key: the first press counts the finished or failed Pi runs and arms for 4 seconds;
 	// a second press inside that kills the rows computed at that moment, one at a time.
 	clearFinished(cx) {
@@ -368,180 +301,10 @@ export default class PiFleet extends View {
 		});
 	}
 
-	// Remove one agent-review record with `skip`. One removal at a time; the row leaves the
-	// list at once. The caller reads the list again when the run of removals ends.
-	async removeOne(cx, row) {
-		this.removing = row.runId;
-		this.removeNote = undefined;
-		cx.notify();
-		let text = "Remove failed";
-		let raw = null;
-		try {
-			const argv = [`${home()}/dotfiles/GenAI/scripts/agent-review`, "skip", row.runId];
-			const r = await exec(argv[0], argv.slice(1), { cwd: row.cwd, timeout: 15000 });
-			text = removeMessage(r.code, r.stdout);
-			raw = { argv, cwd: row.cwd, code: r.code, stdout: r.stdout, stderr: r.stderr };
-		} catch (e) {
-			// A program that cannot start, or a timeout: not removed.
-			raw = { argv: [`${home()}/dotfiles/GenAI/scripts/agent-review`, "skip", row.runId], cwd: row.cwd, code: 1, stdout: "", stderr: String(e?.message ?? e) };
-		}
-		this.removing = undefined;
-		if (text === null) {
-			this.cleanup = this.cleanup.filter((r) => r.runId !== row.runId);
-			return null;
-		}
-		return { text, raw };
-	}
-
-	// Remove one row, then re-read the list once.
-	async removeRow(cx, row) {
-		if (this.removing) return;
-		const failed = await this.removeOne(cx, row);
-		if (failed) this.showRemoveNote(cx, { runId: row.runId, text: failed.text, raw: failed.raw, name: row.name });
-		await this.readReviews(cx);
-	}
-
-	// Remove every row oldest first. A refusal does not stop the rest; the note says how many went.
-	async removeAll(cx) {
-		if (this.removing) return;
-		const rows = [...this.cleanup];
-		let removed = 0;
-		const failures = [];
-		for (const row of rows) {
-			const failed = await this.removeOne(cx, row);
-			if (failed === null) removed += 1;
-			else failures.push({ row, ...failed });
-			cx.notify();
-		}
-		if (failures.length) this.showRemoveNote(cx, { runId: "all", text: `Removed ${removed} of ${rows.length}. ${failures[0].text}`, failures });
-		await this.readReviews(cx);
-	}
-
-	// The Copy for a failed removal: one report per failed row (a batch lists them all).
-	async copyRemove(note) {
-		const parts = (note.failures ?? [{ text: note.text, raw: note.raw, row: { name: note.name } }]).map((f) =>
-			failureReport("remove", f.row?.name ?? note.runId, f.raw, f.text, "Check the run in agent-review, then remove it again."));
-		await copyReport(parts.join("\n---\n\n"), "remove");
-	}
-
-	async copyRead() {
-		const n = this.readNote;
-		if (!n) return;
-		await copyReport(failureReport("review read", "agent-review list", n.raw, n.text, "Run agent-review list --global by hand to see the error."), "review-read");
-	}
-
-	showRemoveNote(cx, note) {
-		this.removeNote = note;
-		cx.timer.after(10000, (cx) => {
-			if (this.removeNote !== note) return;
-			this.removeNote = undefined;
-			cx.notify();
-		});
-	}
-
 	// Close a settled Pi run: Ctrl+D quits an idle Pi with an empty input, so a half-typed
-	// message survives. Closing never approves anything.
+	// message survives.
 	closePi(row) {
 		hc(["keys", row.address, "ctrl+d"]).catch(() => {});
-	}
-
-	// One approve at a time. The macOS dialog it raises stays the person's last step.
-	async copyApprove(note) {
-		await copyReport(failureReport("approve", note.name ?? note.runId, note.raw, note.text, "Check the run in agent-review, then approve it again."), "approve");
-	}
-
-	async approve(cx, row) {
-		if (this.approving) return;
-		this.approving = row.runId;
-		this.approveNote = undefined;
-		cx.notify();
-		let text = "Approve failed";
-		let raw = null;
-		try {
-			const argv = [`${home()}/dotfiles/GenAI/scripts/agent-review`, "approve", row.runId];
-			const r = await exec(argv[0], argv.slice(1), { cwd: row.owner, timeout: 35000 });
-			text = approveMessage(r.code, r.stdout);
-			raw = { argv, cwd: row.owner, code: r.code, stdout: r.stdout, stderr: r.stderr };
-		} catch (e) {
-			// A program that cannot start, or a timeout: not approved.
-			raw = { argv: [`${home()}/dotfiles/GenAI/scripts/agent-review`, "approve", row.runId], cwd: row.owner, code: 1, stdout: "", stderr: String(e?.message ?? e) };
-		}
-		this.approving = undefined;
-		const note = text ? { runId: row.runId, text, raw, name: row.name } : undefined;
-		this.approveNote = note;
-		if (note) {
-			cx.timer.after(10000, (cx) => {
-				if (this.approveNote !== note) return;
-				this.approveNote = undefined;
-				cx.notify();
-			});
-		}
-		await this.readReviews(cx);
-	}
-
-	// A failure line with a Copy control beside it.
-	noteLine(t, id, text, onCopy) {
-		return h_flex().gap(6).items_center()
-			.child(div().flex_1().min_w(0).text_size(11).text_color(t.blocked).child(text))
-			.child(this.textButton(t, id, "Copy", true, (_e, cx) => { onCopy().catch(() => {}); cx.notify(); }));
-	}
-
-	textButton(t, id, label, enabled, onClick) {
-		return div()
-			.id(id)
-			.flex_none()
-			.text_size(11)
-			.text_color(enabled ? t.accent : t.dim)
-			.when(enabled, (el) => el.cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click(onClick))
-			.child(label);
-	}
-
-	reviewRow(t, row, now) {
-		const started = Date.parse(row.startedAt);
-		const waiting = this.approving === row.runId;
-		const note = this.approveNote?.runId === row.runId ? this.approveNote.text : null;
-		return v_flex()
-			.px(8)
-			.py(4)
-			.gap(2)
-			.child(
-				h_flex()
-					.gap(8)
-					.items_center()
-					.child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(row.name))
-					.when(!Number.isNaN(started), (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(duration(now - started))))
-					.child(this.textButton(t, `pi-diff-${row.runId}`, "Diff", true, () => openRunChanges({ runId: row.runId, cwd: row.owner, name: row.name })))
-					.child(this.textButton(t, `pi-approve-${row.runId}`, waiting ? "Confirm in dialog…" : "Approve", !this.approving, (_e, cx) => cx.spawn((cx) => this.approve(cx, row)))),
-			)
-			.when(Boolean(note), (el) => el.child(this.noteLine(t, `pi-approve-copy-${row.runId}`, note, () => this.copyApprove(this.approveNote))));
-	}
-
-	cleanRow(t, row, now) {
-		const started = Date.parse(row.startedAt);
-		const busy = this.removing === row.runId;
-		const note = this.removeNote?.runId === row.runId ? this.removeNote.text : null;
-		return v_flex()
-			.px(8)
-			.py(4)
-			.gap(2)
-			.child(
-				h_flex()
-					.gap(8)
-					.items_center()
-					.child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(row.name))
-					.child(div().flex_none().text_size(11).text_color(t.dim).child(row.kind === "orphan" ? "No worktree" : "Landed"))
-					.when(!Number.isNaN(started), (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(duration(now - started))))
-					.child(
-						this.textButton(
-							t,
-							`pi-remove-${row.runId}`,
-							removeLabel(busy, this.armed?.key === `row:${row.runId}`),
-							!this.removing,
-							(_e, cx) => this.arm(cx, `row:${row.runId}`, () => cx.spawn((cx) => this.removeRow(cx, row))),
-						),
-					),
-			)
-			.when(Boolean(note), (el) => el.child(this.noteLine(t, `pi-remove-copy-${row.runId}`, note, () => this.copyRemove(this.removeNote))));
 	}
 
 	// A status mark drawn like the agents mod: a spinner, a ring for idle, a dot for done.
@@ -776,64 +539,6 @@ export default class PiFleet extends View {
 			.child(div().text_color(t.dim).child(String(g.members.length)));
 	}
 
-	// Nothing at all when no run is waiting or ready to clear.
-	reviewSection(t, now) {
-		const out = [];
-		if (this.readNote) out.push(v_flex().px(8).pt(12).pb(4).child(this.noteLine(t, "pi-read-copy", `Review list failed: ${this.readNote.text}`, () => this.copyRead())));
-		if (this.reviews.length === 0 && this.cleanup.length === 0) return out;
-		if (this.reviews.length > 0) {
-			out.push(
-				h_flex()
-					.px(8)
-					.pt(12)
-					.pb(4)
-					.gap(6)
-					.child(div().text_size(11.5).font_medium().text_color(t.dim).child("Needs review"))
-					.child(div().text_size(11.5).text_color(t.blocked).child(String(this.reviews.length))),
-				...this.reviews.map((row) => this.reviewRow(t, row, now)),
-			);
-		}
-		if (this.cleanup.length > 0) {
-			const toggle = this.cleaning ? "Done" : `Clean up ${this.cleanup.length}`;
-			out.push(
-				h_flex()
-					.px(8)
-					.pt(12)
-					.pb(4)
-					.gap(6)
-					.items_center()
-					.child(div().flex_1().text_size(11.5).font_medium().text_color(t.dim).when(this.reviews.length === 0, (el) => el.child("Clean up")))
-					.child(
-						this.textButton(t, "pi-cleanup", toggle, true, (_e, cx) => {
-							this.cleaning = !this.cleaning;
-							this.armed = undefined;
-							cx.notify();
-						}),
-					),
-			);
-			if (this.cleaning) {
-				out.push(
-					v_flex()
-						.px(8)
-						.pb(4)
-						.gap(2)
-						.child(
-							this.textButton(
-								t,
-								"pi-remove-all",
-								this.armed?.key === "all" ? `Remove all ${this.cleanup.length}?` : `Remove all ${this.cleanup.length}`,
-								!this.removing,
-								(_e, cx) => this.arm(cx, "all", () => cx.spawn((cx) => this.removeAll(cx))),
-							),
-						)
-						.when(this.removeNote?.runId === "all", (el) => el.child(this.noteLine(t, "pi-remove-all-copy", this.removeNote.text, () => this.copyRemove(this.removeNote)))),
-					...this.cleanup.map((row) => this.cleanRow(t, row, now)),
-				);
-			}
-		}
-		return out;
-	}
-
 	render() {
 		const t = theme();
 		if (props()?.role === "new") return newDialog(this, t);
@@ -946,7 +651,7 @@ export default class PiFleet extends View {
 			.border_color(t.border)
 			.text_size(13)
 			.child(header)
-			.child(v_flex().id("pi-list").flex_1().min_h(0).px(8).overflow_y_scrollbar().mode("always").children([...body, ...this.reviewSection(t, now)]));
+			.child(v_flex().id("pi-list").flex_1().min_h(0).px(8).overflow_y_scrollbar().mode("always").children(body));
 	}
 
 	// When an agent's status last changed (ms), 0 when not seen yet. A Pi terminal and an agent

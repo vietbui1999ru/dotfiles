@@ -1,13 +1,10 @@
 import type { PiProgress } from './pisession'
 import { parsePiCommand, type PueueState, type Task } from './pueue'
-import type { ReviewState } from './review'
-import { leftReviewExit } from './history'
 import { deriveOutcome, type Outcome, type OutcomeInputs, type OutcomeTone } from './outcome'
 
 export type TrackedTask = {
   id: number
   sessionId?: string
-  runId?: string
   label?: string
   cwd: string
   addedMs: number
@@ -25,7 +22,6 @@ export type MonitorRow = {
   tone: OutcomeTone
   /** The automatic check round, when the outcome is `fixing`. */
   round?: number
-  reviewWaiting: boolean
   modelEffort?: string
   elapsed: string
   activity: string
@@ -50,7 +46,6 @@ export type HandoffSegment = {
   cost?: string
   files?: number
   label?: string
-  review?: ReviewState
   exit?: number
   running?: number
   done?: number
@@ -153,7 +148,7 @@ export const monitorRows = (
       const state = task?.state ?? 'Other'
       const inputs = outcomeInputs?.[item.id]
       const outcome = deriveOutcome({
-        ...(inputs ?? { reviewPending: false }),
+        ...inputs,
         pueue: { state, ...(task?.exit !== undefined ? { exit: task.exit } : {}) },
       })
       return { item, task, outcome }
@@ -179,7 +174,6 @@ export const monitorRows = (
         outcome: outcome.outcome,
         tone: outcome.tone,
         ...(outcome.round !== undefined ? { round: outcome.round } : {}),
-        reviewWaiting: outcome.reviewWaiting,
         ...(modelEffort ? { modelEffort } : {}),
         elapsed: formatElapsed(ended - started),
         activity: item.sessionId ? activityLabel(pi) : 'n/a',
@@ -192,27 +186,18 @@ export const monitorRows = (
     })
 }
 
-// Lives in review.ts so GenAI/scripts/pi-outcome can use it without the plugin runtime.
-export { runningPendingFor } from './review'
-
-const isReviewResult = (item: TrackedTask, review: ReviewState) =>
-  item.task?.state === 'Failed' && leftReviewExit(item.task.exit) && review !== undefined
-
-const visible = (item: TrackedTask, review: ReviewState, nowMs: number) => {
+const visible = (item: TrackedTask, nowMs: number) => {
   const state = item.task?.state
-  if (live(state) || state === 'Killed' || (state === 'Failed' && !isReviewResult(item, review))) return true
-  if (state !== 'Done' && !isReviewResult(item, review)) return false
-  if (review === 'pending' || review === 'decided, waiting for the next Pi run in this repo') return true
-  return linger(item, nowMs)
+  if (live(state) || state === 'Killed' || state === 'Failed') return true
+  return state === 'Done' && linger(item, nowMs)
 }
 
 export const summarize = (
   tracked: readonly TrackedTask[],
   progress: Readonly<Record<number, PiProgress | undefined>>,
-  review: Readonly<Record<number, ReviewState | undefined>>,
   nowMs: number,
 ): HandoffSegment | null => {
-  const items = tracked.filter(item => !item.dismissed && visible(item, review[item.id], nowMs))
+  const items = tracked.filter(item => !item.dismissed && visible(item, nowMs))
   if (items.length === 0) return null
   if (items.length > 1) {
     const active = items.filter(item => live(item.task?.state)).length
@@ -222,12 +207,11 @@ export const summarize = (
   const item = items[0]!
   const task = item.task
   const pi = progress[item.id]
-  const taskState = task?.state ?? 'Other'
-  const state = isReviewResult(item, review[item.id]) ? 'Done' : taskState
+  const state = task?.state ?? 'Other'
   const parsed = task ? parsePiCommand(task.command) : undefined
   const model = pi?.model ?? parsed?.model
   const started = task?.startMs ?? task?.enqueuedMs ?? item.addedMs
-  const elapsed = formatElapsed((finished(taskState) ? task?.endMs ?? nowMs : nowMs) - started)
+  const elapsed = formatElapsed((finished(state) ? task?.endMs ?? nowMs : nowMs) - started)
   const modelEffort = [model, pi?.effort ?? parsed?.effort].filter(Boolean).join(':') || undefined
   const fields = [
     `pi#${item.id}${glyph(state)}`,
@@ -237,7 +221,6 @@ export const summarize = (
     pi && pi.cost > 0 ? cost(pi.cost) : undefined,
     pi?.files.length ? `${pi.files.length} files` : undefined,
     item.label,
-    review[item.id],
     state === 'Failed' && task?.exit !== undefined ? `exit ${task.exit}` : undefined,
     state === 'Killed' ? 'killed' : undefined,
   ].filter(Boolean)
@@ -245,7 +228,7 @@ export const summarize = (
     kind: 'single', text: fields.join(' '), id: item.id, state, glyph: glyph(state),
     ...(model ? { model } : {}), ...(pi?.effort ?? parsed?.effort ? { effort: pi?.effort ?? parsed?.effort } : {}), elapsed,
     ...(pi ? { tokens: formatTokens(pi.tokens), cost: cost(pi.cost), files: pi.files.length } : {}),
-    ...(item.label ? { label: item.label } : {}), ...(review[item.id] ? { review: review[item.id] } : {}), ...(task?.exit !== undefined ? { exit: task.exit } : {}),
+    ...(item.label ? { label: item.label } : {}), ...(task?.exit !== undefined ? { exit: task.exit } : {}),
   }
 }
 

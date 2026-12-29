@@ -2,19 +2,17 @@ import { atom, read, update, type EngineInterface, type Register } from 'claude-
 
 import { dispatchCommand, isTuiDispatch, parseAddResult, parsePiCommand, parseStatus, type PueueState, type Task } from './pueue'
 import { controlArgv, eligible, holdArgv, parsePiArgs, PS_ARGV, releaseArgv, resolveTargets, signalGroupArgv, stopArgvs, strayGroups, type ControlAction, type Targets } from './controls'
-import { monitorRows, queueGroups, runningPendingFor, selectStale, type MonitorRow, type StaleSelection, type TrackedTask } from './handoff'
+import { monitorRows, queueGroups, selectStale, type MonitorRow, type StaleSelection, type TrackedTask } from './handoff'
 import type { HandoffState } from './handoff.tsx'
 import { focusRing, moveTo, type Motion } from './motion'
 import { FOCUS_ACTION, FOCUS_REFUSED, JUMP_KEYS, nextPane, PANE_TITLES, switchSteps } from './pane-nav'
 import { PALETTE } from './palette'
 import type { PiProgress, TranscriptEntry } from './pisession'
-import { parsePending, pendingRecordFor, type PendingReview } from './review'
 import { diffHash, STUCK_MS, type CheckRecord, type OutcomeInputs } from './outcome'
 import { editRefusal, killNote, parseEdit, readdArgv } from './lifecycle'
 
 const handoff = atom({ plugin: 'session-band', key: 'handoff' } as const, { tasks: [] as TrackedTask[], available: true } satisfies HandoffState)
 const progress = atom({ plugin: 'session-band', key: 'progress' } as const, {} as Record<number, PiProgress>)
-let rejecting: string | undefined
 type StaleDryRun = { selection: StaleSelection; atMs: number }
 
 let stale: StaleDryRun | undefined
@@ -74,9 +72,9 @@ export const hasMonitorRows = (rows: readonly MonitorRow[]): boolean => rows.len
 const queueGlyph = (state: PueueState): string =>
   state === 'Running' ? '▶' : state === 'Queued' ? '◌' : state === 'Paused' ? '⏸' : state === 'Stashed' ? '◇' : state === 'Done' ? '✓' : state === 'Failed' || state === 'Killed' ? '✗' : '?'
 
-/** What the row says about the run itself: the outcome, its round, and the review marker. */
+/** What the row says about the run itself: the outcome and its round. */
 export const outcomeLabel = (row: MonitorRow): string =>
-  `${row.outcome}${row.round === undefined ? '' : ` ${row.round}/3`}${row.reviewWaiting ? ' · review' : ''}`
+  `${row.outcome}${row.round === undefined ? '' : ` ${row.round}/3`}`
 
 async function open($: EngineInterface) {
   await $.ui.open({ id: 'pi-handoff', title: 'Pi hand-off', focus: true })
@@ -340,27 +338,6 @@ async function closeTuiRun($: EngineInterface, task: TrackedTask, pane: string) 
   })
 }
 
-async function reviewRoot($: EngineInterface, cwd: string): Promise<string> {
-  const result = await $.process.run(['git', '-C', cwd, 'rev-parse', '--show-toplevel']).catch(() => undefined)
-  return result?.exitCode === 0 && result.stdout.trim() ? result.stdout.trim() : cwd
-}
-
-async function pendingRecordsFor($: EngineInterface, root: string): Promise<PendingReview[]> {
-  const dir = `${root}/.pi/agent-review/pending`
-  const files = await $.fs.list(dir).catch(() => [])
-  const records = [] as PendingReview[]
-  for (const file of files) {
-    if (file.kind !== 'file' || !file.name.endsWith('.json')) continue
-    const pending = parsePending(await $.fs.read(`${dir}/${file.name}`).catch(() => ''))
-    if (pending) records.push(pending)
-  }
-  return records
-}
-
-async function pendingFor($: EngineInterface, task: TrackedTask): Promise<PendingReview | undefined> {
-  return pendingRecordFor(task, await pendingRecordsFor($, await reviewRoot($, task.cwd)))
-}
-
 /** The saved check record `pi-checks` writes per dispatch. */
 async function checkRecord($: EngineInterface, home: string, sessionId: string | undefined): Promise<CheckRecord | undefined> {
   if (!sessionId) return undefined
@@ -410,23 +387,10 @@ async function outcomeInputsFor(
   let home: string | undefined
   try { home = await $.env.get('HOME') } catch { /* no environment in some harnesses */ }
   const inputs: Record<number, Omit<OutcomeInputs, 'pueue'>> = {}
-  // Several runs can share one worktree, so its pending directory is read once per redraw.
-  const pendingByRoot = new Map<string, PendingReview[]>()
-  const pendingIn = async (root: string) => {
-    const known = pendingByRoot.get(root)
-    if (known) return known
-    const records = await pendingRecordsFor($, root)
-    pendingByRoot.set(root, records)
-    return records
-  }
   for (const item of tracked) {
     const task = current.get(item.id) ?? item.task
     if (!task) continue
-    // A --tui run keeps Running while its review waits, so a running run's own record counts too.
-    const records = await pendingIn(await reviewRoot($, task.cwd))
-    const ended = task.state === 'Done' || task.state === 'Failed' || task.state === 'Killed'
-    const pending = ended ? pendingRecordFor({ ...item, task }, records) : runningPendingFor(item, records)
-    const value: Omit<OutcomeInputs, 'pueue'> = { reviewPending: pending !== undefined }
+    const value: Omit<OutcomeInputs, 'pueue'> = {}
     const lastEventMs = progress[item.id]?.lastEventMs
     if (lastEventMs !== undefined) value.logAgeMs = Math.max(0, nowMs - lastEventMs)
     const check = home ? await checkRecord($, home, item.sessionId) : undefined
@@ -442,100 +406,6 @@ async function outcomeInputsFor(
     inputs[item.id] = value
   }
   return inputs
-}
-
-export const matchingSocket = (repo: string, sockets: readonly { path: string; cwd: string }[]): string | undefined =>
-  sockets.find(socket => socket.cwd === repo || socket.cwd.startsWith(`${repo}/`))?.path
-export const reviewSplitArgv = (repo: string): string[] => ['herdr', 'pane', 'split', '--current', '--direction', 'right', '--cwd', repo]
-export const reviewPaneRunArgv = (pane: string, socket: string): string[] => ['herdr', 'pane', 'run', pane, 'nvim', '--listen', socket]
-export const approvalAction = (stdout: string, _stderr?: string): 'approved' | 'open-review' | 'refused' | 'unavailable' => {
-  try {
-    const reply = JSON.parse(stdout.trim()) as { ok?: boolean; reason?: string }
-    if (reply.ok) return 'approved'
-    return reply.reason === 'tree-changed' ? 'open-review' : 'refused'
-  } catch { return 'unavailable' }
-}
-
-async function waitForSocket($: EngineInterface, socket: string): Promise<boolean> {
-  if (await $.fs.exists(socket)) return true
-  return new Promise(resolve => {
-    let attempts = 0
-    const timer = $.clock.every(100, async () => {
-      const exists = await $.fs.exists(socket)
-      attempts += 1
-      if (exists || attempts >= 30) {
-        timer.cancel()
-        resolve(exists)
-      }
-    })
-  })
-}
-
-async function socketFor($: EngineInterface, repo: string): Promise<string> {
-  const tmp = await $.env.get('TMPDIR') ?? '/tmp'
-  const user = await $.env.get('USER') ?? 'user'
-  const found = await $.process.run(['fd', '-HI', '--type', 's', '^nvim\\..*\\.0$', `${tmp.replace(/\/$/, '')}/nvim.${user}`]).catch(() => ({ stdout: '' }))
-  const candidates = [] as { path: string; cwd: string }[]
-  for (const path of found.stdout.split('\n').filter(Boolean)) {
-    const cwd = await $.process.run(['nvim', '--server', path, '--remote-expr', 'getcwd()'])
-    if (cwd.exitCode === 0) candidates.push({ path, cwd: cwd.stdout.trim() })
-  }
-  const existing = matchingSocket(repo, candidates)
-  if (existing) return existing
-  const split = await $.process.run(reviewSplitArgv(repo))
-  let pane: string | undefined
-  try { pane = JSON.parse(split.stdout).result?.pane?.pane_id as string | undefined } catch { /* invalid herdr output is unavailable */ }
-  if (!pane) throw new Error('could not open review pane')
-  const socket = `${tmp.replace(/\/$/, '')}/nvim.${user}/pi-review-${Date.now()}.sock`
-  await $.process.run(reviewPaneRunArgv(pane, socket))
-  if (await waitForSocket($, socket)) return socket
-  throw new Error('review Neovim did not start')
-}
-
-export const reviewRemoteArgv = (socket: string, command: 'AgentReview' | 'AgentReviewRejectAll', runId?: string): string[] =>
-  ['nvim', '--server', socket, '--remote-send', `<C-\\><C-N>:${command}${command === 'AgentReviewRejectAll' && runId ? ` ${runId}` : ''}<CR>`]
-export const approveArgv = (home: string, runId: string): string[] => [`${home}/dotfiles/GenAI/scripts/agent-review`, 'approve', runId]
-export const needsRejectConfirm = (current: string | undefined, runId: string): boolean => current !== runId
-export const rejectToast = (exitCode: number): string =>
-  exitCode === 0 ? 'Sent Reject all to Neovim; the decision appears in the band when recorded.' : 'Could not send Reject all to Neovim.'
-
-async function openReview($: EngineInterface, task: TrackedTask, message?: string) {
-  try {
-    const socket = await socketFor($, await reviewRoot($, task.cwd))
-    await $.process.run(reviewRemoteArgv(socket, 'AgentReview'))
-    if (message) await $.ui.toast(message)
-  } catch {
-    await $.ui.toast('Could not open review.')
-  }
-}
-
-async function approve($: EngineInterface, task: TrackedTask, pending: PendingReview) {
-  const home = await $.env.get('HOME')
-  if (!home) { await $.ui.toast('Review gate not available.'); return }
-  const result = await $.process.run(approveArgv(home, pending.runId), {
-    cwd: await reviewRoot($, task.cwd),
-    timeoutMs: 60_000,
-  }).catch(() => undefined)
-  const action = result ? approvalAction(result.stdout) : 'unavailable'
-  if (action === 'unavailable') { await $.ui.toast('Review gate not available.'); return }
-  if (action === 'approved') { await $.ui.toast('Review approved.'); return }
-  let message: string | undefined
-  try { message = (JSON.parse(result!.stdout) as { message?: string }).message } catch { /* outcome was already parsed */ }
-  if (action === 'open-review') { await openReview($, task, message ?? 'Tree changed; opening review.'); return }
-  await $.ui.toast(message ?? 'Review approval refused.')
-}
-
-async function rejectAll($: EngineInterface, task: TrackedTask, runId: string, confirmed: boolean) {
-  if (!confirmed) { await $.ui.toast('Press Reject all again to confirm.'); return false }
-  try {
-    const socket = await socketFor($, await reviewRoot($, task.cwd))
-    const result = await $.process.run(reviewRemoteArgv(socket, 'AgentReviewRejectAll', runId))
-    await $.ui.toast(rejectToast(result.exitCode))
-    return result.exitCode === 0
-  } catch {
-    await $.ui.toast(rejectToast(1))
-    return false
-  }
 }
 
 const sameStaleSelection = (left: StaleSelection, right: StaleSelection) =>
@@ -650,7 +520,6 @@ export const register: Register = on => {
     if (where && task) rows = monitorRows(state.tasks, allProgress, taskList, nowMs, { [task.id]: where }, inputs)
     // Queued waits and steps are not Pi dispatches, so they come from pueue's full status, not the tracked runs.
     const groups = queueGroups(state.queueTasks ?? [], state.queueStepOrder)
-    const pending = task ? await pendingFor($, task) : undefined
     const pi = selectedProgress(state.tasks, state.selectedId, allProgress, rowIds)
     const transcript = pi?.entries.slice(-200) ?? []
     const confirm = state.confirm && nowMs - state.confirm.atMs <= CONFIRM_MS ? state.confirm : undefined
@@ -725,9 +594,6 @@ export const register: Register = on => {
         {!complete(task) && <Button key="pi-pause" hotkey="p" onPress={() => void runControl($, task.task?.state === 'Paused' ? 'resume' : 'pause', [task.id], task.task?.group ?? 'default')}>{task.task?.state === 'Paused' ? 'Resume' : 'Pause'}</Button>}
         {complete(task) && <Button key="pi-remove" onPress={() => void runControl($, 'rm', [task.id], task.task?.group ?? 'default')}>Remove</Button>}
         <Button key="pi-dismiss" onPress={() => void dismiss($, task)}>Dismiss</Button>
-        {pending && <Button key="pi-open-review" onPress={() => void openReview($, task)}>Open review</Button>}
-        {pending && <Button key="pi-approve" onPress={() => void approve($, task, pending)}>Approve</Button>}
-        {pending && <Button key="pi-reject-all" onPress={() => { const confirmed = !needsRejectConfirm(rejecting, pending.runId); rejecting = confirmed ? undefined : pending.runId; void rejectAll($, task, pending.runId, confirmed) }}>Reject all</Button>}
       </Box>}
       {task && <Input key="pi-continue" label="Continue" placeholder="Follow-up for Pi" submitLabel="send" onSubmit={value => void continueTask($, task, pi, value)} />}
       {task?.task?.state === 'Queued' && <Input key="pi-edit" label="Edit" placeholder="model[:effort] [label]" submitLabel="re-add" onSubmit={value => void editTask($, task, value).catch(error => $.ui.toast(`Edit failed: ${String(error)}`))} />}

@@ -566,8 +566,6 @@ vim.api.nvim_create_autocmd("VimEnter", {
 		require("custom.plugins.tips")
 
 		require("custom.plugins.pi-status")
-		require("custom.plugins.pi-ai")
-		require("custom.agent_review")
 		if commandr_ready() then
 			require("custom.plugins.commandr-board")
 			require("custom.plugins.evidence")
@@ -577,9 +575,6 @@ vim.api.nvim_create_autocmd("VimEnter", {
 			{ "<leader>o", group = "[O]cto" },
 			{ "<leader>a", group = "[A]gent" },
 			{ "<leader>ay", desc = "Agent: yank file reference", mode = { "n", "v" } },
-			{ "<leader>ar", desc = "Agent: review run" },
-			{ "<leader>an", desc = "Agent: review note" },
-			{ "<leader>aD", desc = "Agent: review done" },
 		}
 		if commandr_ready() then
 			vim.list_extend(wk_spec, {
@@ -591,12 +586,6 @@ vim.api.nvim_create_autocmd("VimEnter", {
 		end
 		vim.list_extend(wk_spec, {
 			{ "<leader>as", desc = "Pi: list sessions" },
-			{ "<leader>ap", desc = "AI: queue prompt to active Pi" },
-			{ "<leader>aa", desc = "AI: ask Pi about context" },
-			{ "<leader>aA", desc = "AI: ask OMP about context" },
-			{ "<leader>aC", desc = "AI: export Neovim context" },
-			{ "<leader>ai", desc = "AI: open Pi TUI" },
-			{ "<leader>aO", desc = "AI: open OMP TUI" },
 		})
 		require("which-key").add(wk_spec)
 	end,

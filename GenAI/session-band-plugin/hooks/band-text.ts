@@ -58,7 +58,7 @@ export const fitStatus = (groups: Seg[][], width: number): Seg[][] => {
 /** Keep the identity, model and outcome first when a narrow terminal needs truncation. */
 export const handoffText = (handoff: HandoffSegment, width?: number): string => {
   if (handoff.kind === 'rollup') return handoff.text
-  const required = [`pi#${handoff.id}${handoff.glyph ?? ''}`, [handoff.model, handoff.effort].filter(Boolean).join(':') || undefined, handoff.review, handoff.exit === undefined ? undefined : `exit ${handoff.exit}`].filter(Boolean)
+  const required = [`pi#${handoff.id}${handoff.glyph ?? ''}`, [handoff.model, handoff.effort].filter(Boolean).join(':') || undefined, handoff.exit === undefined ? undefined : `exit ${handoff.exit}`].filter(Boolean)
   const optional = [handoff.elapsed, handoff.tokens && `${handoff.tokens} tok`, handoff.cost, handoff.files ? `${handoff.files} files` : undefined, handoff.label].filter(Boolean)
   const full = [...required.slice(0, 2), ...optional, ...required.slice(2)].join(' ')
   if (width === undefined || full.length <= width) return full

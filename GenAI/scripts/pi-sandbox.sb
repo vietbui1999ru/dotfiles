@@ -17,7 +17,6 @@
   (subpath (string-append (param "HOME") "/.pi"))
   (subpath (string-append (param "HOME") "/.pi-lens"))
   (subpath (string-append (param "HOME") "/.context-mode"))
-  (subpath (string-append (param "HOME") "/.local/state/agent-review"))
   (subpath (string-append (param "HOME") "/.local/state/pi-checks"))
   (subpath (string-append (param "HOME") "/.local/state/provenance")))
 

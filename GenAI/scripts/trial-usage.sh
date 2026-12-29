@@ -1,14 +1,13 @@
 #!/bin/sh
-# trial-usage.sh — count real skill/command invocations and review decisions.
+# trial-usage.sh — count real skill/command invocations.
 #
 # Sources:
 #   ~/.claude/projects/**/*.jsonl       Claude Skill-tool invocations
 #   ~/.pi/agent/sessions/**/*.jsonl     exact Pi user slash commands
-#   project decision artifacts           extension-specific review usage
 #
 # Usage: trial-usage.sh <name>
-# The total combines Claude Skill uses, exact Pi command uses, and matching
-# decision artifacts. `/judge` never counts `/judge-report`.
+# The total combines Claude Skill uses and exact Pi command uses.
+# `/judge` never counts `/judge-report`.
 
 set -eu
 
@@ -61,32 +60,9 @@ if pi_root.is_dir():
         except OSError:
             pass
 
-roots = [home / "dotfiles", home / "repos"]
-artifacts = 0
-if name in {"pi-diff-review", "diff-review"}:
-    for root in roots:
-        if not root.is_dir():
-            continue
-        for path in root.rglob("decisions.jsonl"):
-            if path.parent.name != "diff-review" or path.parent.parent.name != ".pi":
-                continue
-            try:
-                with path.open(errors="replace") as stream:
-                    artifacts += sum(bool(line.strip()) for line in stream)
-            except OSError:
-                pass
-elif name == "agent-review":
-    for root in roots:
-        if not root.is_dir():
-            continue
-        for path in root.rglob("*.json"):
-            if path.parent.name == "decisions" and path.parent.parent.name == "agent-review" and path.parent.parent.parent.name == ".pi":
-                artifacts += 1
-
 print(f"claude: {claude}")
 print(f"pi: {pi}")
-print(f"decisions: {artifacts}")
-print(f"total: {claude + pi + artifacts}")
+print(f"total: {claude + pi}")
 PY
 )
 printf '%s\n' "$COUNTS"

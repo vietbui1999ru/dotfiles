@@ -42,7 +42,7 @@ curl -fsSL https://raw.githubusercontent.com/vietbui1999ru/dotfiles/main/scripts
 
 `jj` (Jujutsu) is the default VCS for both the human and agent sessions. Each
 checkout or worktree is colocated with git (`jj git init --colocate`), so
-agent-review, `spec`, `floor-guard` and session-band keep reading git state.
+`spec`, `floor-guard` and session-band keep reading git state.
 Agents commit only through `GenAI/scripts/commit-funnel`, which in jj mode also tracks
 the paths, moves the bookmark and runs `git switch <branch>`; inside agent
 worktrees plain `git commit`/`jj commit` and other branch moves are blocked (see

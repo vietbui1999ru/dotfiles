@@ -1,11 +1,10 @@
 import { expect, test } from 'claude-code/testing'
 
-import { activityLabel, formatElapsed, formatTokens, idleAge, monitorRows, runningPendingFor, selectStale, summarize, type TrackedTask } from './handoff'
+import { activityLabel, formatElapsed, formatTokens, idleAge, monitorRows, selectStale, summarize, type TrackedTask } from './handoff'
 import { STUCK_MS, type CheckRecord } from './outcome'
 import { trackedFrom } from './handoff.tsx'
 import { emptyProgress, fold } from './pisession'
 import { dispatchCommand, dispatchCwd, isDispatchCall, isPiDispatch, parseAddResult, parsePiCommand, parseStatus } from './pueue'
-import { parsePending, reviewState } from './review'
 
 const running = (id = 7): TrackedTask => ({
   id, cwd: '/repo', addedMs: 0, sessionId: `pueue-task-${id}`, label: 'edit',
@@ -107,39 +106,24 @@ test('a row shows checks passed in green', () => {
   const at = 1_000_000
   const item = { ...running(1), task: { ...running(1).task!, state: 'Done' as const, endMs: at - 1_000 } }
   const check: CheckRecord = { phase: 'done', commit: 'c1', diffHash: 'd1', specStatus: 'approved', passed: true, round: 0, steered: false }
-  const [row] = monitorRows([item], {}, [item.task!], at, undefined, { 1: { reviewPending: false, check, head: { commit: 'c1', diffHash: 'd1' } } })
+  const [row] = monitorRows([item], {}, [item.task!], at, undefined, { 1: { check, head: { commit: 'c1', diffHash: 'd1' } } })
   expect(row).toMatchObject({ outcome: 'checks passed', tone: 'green' })
 })
 
 test('a row shows fixing 2/3', () => {
   const item = running(2)
   const check: CheckRecord = { phase: 'done', commit: 'c2', diffHash: 'd2', specStatus: 'approved', passed: false, round: 2, steered: true }
-  const [row] = monitorRows([item], {}, [item.task!], 5_000, undefined, { 2: { reviewPending: false, check, head: { commit: 'c2', diffHash: 'd2' } } })
+  const [row] = monitorRows([item], {}, [item.task!], 5_000, undefined, { 2: { check, head: { commit: 'c2', diffHash: 'd2' } } })
   expect(row).toMatchObject({ outcome: 'fixing', tone: 'yellow', round: 2 })
-})
-
-test('a review-waiting row keeps its marker', () => {
-  const item = { ...running(3), task: { ...running(3).task!, state: 'Failed' as const, exit: 3, endMs: 1_000 } }
-  const [row] = monitorRows([item], {}, [item.task!], 5_000, undefined, { 3: { reviewPending: true } })
-  expect(row).toMatchObject({ outcome: 'finished', tone: 'muted', reviewWaiting: true })
 })
 
 test('a stuck row replaces the red idle tone', () => {
   const at = 1_000_000
   const item = running(4)
   const [row] = monitorRows([item], { 4: { ...emptyProgress(), lastEventMs: at - STUCK_MS - 1 } }, [item.task!], at, undefined, {
-    4: { reviewPending: false, agentStatus: 'working', logAgeMs: STUCK_MS + 1 },
+    4: { agentStatus: 'working', logAgeMs: STUCK_MS + 1 },
   })
   expect(row).toMatchObject({ outcome: 'stuck', tone: 'red', idle: { tone: 'yellow' } })
-})
-
-test('exit 3 sorts with finished tasks, not failed ones', () => {
-  const at = 1_000_000
-  const failed = { ...running(1), task: { ...running(1).task!, state: 'Failed' as const, exit: 2, endMs: at - 1_000 } }
-  const review = { ...running(2), task: { ...running(2).task!, state: 'Failed' as const, exit: 3, endMs: at - 2_000 } }
-  const done = { ...running(3), task: { ...running(3).task!, state: 'Done' as const, endMs: at - 3_000 } }
-  const rows = monitorRows([review, failed, done], {}, [review.task!, failed.task!, done.task!], at, undefined, { 2: { reviewPending: true } })
-  expect(rows.map(row => row.id)).toEqual([1, 2, 3])
 })
 
 test('a multi-line bash command becomes a single-line activity', () => {
@@ -180,46 +164,16 @@ test('a --tui pi-view dispatch keeps dispatch parsing and tracking intact', () =
   expect(trackedFrom([task], 99, '/repo', '/repo').map(item => [item.id, item.sessionId])).toEqual([[14, 'pueue-a']])
 })
 
-test('reads pending and accepted or changed review decisions', () => {
-  const pending = parsePending(JSON.stringify({ runId: 'r', files: [{ file: 'a.ts' }] }))
-  expect(pending).toMatchObject({ runId: 'r' })
-  expect(parsePending(JSON.stringify({ runId: 'r', session: 'pueue-x', files: [] }))).toMatchObject({ session: 'pueue-x' })
-  const approved = { files: [{ file: 'a.ts', status: 'accepted' }], notes: [], patch: '' }
-  expect(reviewState(pending, undefined)).toBe('pending')
-  expect(reviewState(pending, approved)).toBe('decided, waiting for the next Pi run in this repo')
-  expect(reviewState(undefined, approved)).toBe('approved')
-  expect(reviewState(undefined, { files: [{ file: 'a.ts', status: 'changed' }], notes: ['fix'], patch: '' })).toBe('changes requested')
-  expect(reviewState(undefined, { files: [{ file: 'a.ts', status: 'accepted' }], notes: [], patch: 'diff', skipped: true })).toBe('changes requested')
-})
-
-test('a running --tui task with a pending record shows the review marker', () => {
-  const mine = parsePending(JSON.stringify({ runId: 'mine', session: 'pueue-task-5', files: [{ file: 'a.ts' }] }))
-  const other = parsePending(JSON.stringify({ runId: 'other', session: 'pueue-task-6', files: [{ file: 'b.ts' }] }))
-  const records = [mine!, other!]
-  // A running run is bound to the record its own Pi session wrote, never another run's.
-  expect(runningPendingFor({ sessionId: 'pueue-task-5' }, records)?.runId).toBe('mine')
-  expect(runningPendingFor({ sessionId: 'pueue-none' }, records)).toBeUndefined()
-  expect(runningPendingFor({ sessionId: 'pueue-task-5', runId: 'gone' }, records)).toBeUndefined()
-  const item = running(5)
-  const [row] = monitorRows([item], {}, [item.task!], 5_000, undefined, { 5: { reviewPending: true } })
-  expect(row).toMatchObject({ outcome: 'running', reviewWaiting: true })
-})
-
 test('summarizes lifecycle states, failures, rollups, and stale scoped files', () => {
   const progress = fold(emptyProgress(), `${JSON.stringify({ type: 'message', message: { role: 'assistant', usage: { totalTokens: 1530, cost: { total: 0.2 } }, content: [] } })}\n`)
-  const single = summarize([running()], { 7: progress }, { 7: 'pending' }, 5_000)
+  const single = summarize([running()], { 7: progress }, 5_000)
   expect(single?.text).toContain('pi#7▶')
   expect(single?.text).toContain('1.5k tok')
-  expect(single?.review).toBe('pending')
-  const failure = summarize([{ ...running(), task: { ...running().task!, state: 'Failed', exit: 3 } }], {}, {}, 5_000)
+  const failure = summarize([{ ...running(), task: { ...running().task!, state: 'Failed', exit: 3 } }], {}, 5_000)
   expect(failure?.state).toBe('Failed')
   expect(failure?.text).toContain('exit 3')
-  const reviewPending = summarize([{ ...running(), task: { ...running().task!, state: 'Failed' as const, exit: 1, endMs: 1_000 } }], {}, { 7: 'pending' }, 1_000_000)
-  expect(reviewPending).toMatchObject({ state: 'Done', review: 'pending' })
-  expect(reviewPending?.text).toContain('pi#7✓')
-  expect(reviewPending?.text).not.toContain('exit 1')
-  expect(summarize([running(7), running(8)], {}, {}, 5_000)?.text).toBe('pi 2▶')
-  expect(summarize([{ ...running(), task: { ...running().task!, state: 'Done', endMs: 1_000 }, finishedMs: 1_000 }], {}, {}, 32_000)).toBeNull()
+  expect(summarize([running(7), running(8)], {}, 5_000)?.text).toBe('pi 2▶')
+  expect(summarize([{ ...running(), task: { ...running().task!, state: 'Done', endMs: 1_000 }, finishedMs: 1_000 }], {}, 32_000)).toBeNull()
   const old: TrackedTask = { ...running(), addedMs: 0, task: { ...running().task!, state: 'Done' as const, endMs: 0 } }
   const stale = selectStale([old], [{ path: '/pi/x', name: 'x_pueue-task-7.jsonl', mtimeMs: 0, size: 4 }, { path: '/pi/no', name: 'other.jsonl', mtimeMs: 0, size: 99 }], 8 * 24 * 60 * 60 * 1000)
   expect(stale).toMatchObject({ bytes: 4 })

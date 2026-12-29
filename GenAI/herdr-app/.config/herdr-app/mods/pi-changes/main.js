@@ -1,7 +1,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
-import { spaces, panes, focused, exec, readTextFile, writeTextFile, watchFolder, theme, settings, shared, setShared, run, home, notify, nextCommand } from "herdr";
-import { runFrom, refsFor, rangeArgs, RUN_READ, errorReport, reportDir, lastErrorPath, reportFileName, nextIndex, halfPageTarget } from "./logic.js";
+import { spaces, panes, focused, exec, readTextFile, writeTextFile, watchFolder, theme, settings, run, home, notify, nextCommand } from "herdr";
+import { READ, errorReport, reportDir, lastErrorPath, reportFileName, nextIndex, halfPageTarget } from "./logic.js";
 
 // The diff rows a half page covers: the visible height in 20 px rows, from the panel's
 // default diff area. An estimate, so ctrl-d and ctrl-u move about half a screen.
@@ -13,13 +13,7 @@ function location() {
   const on = f?.pane === null ? (f.terminal?.includes("/") ? f.terminal.split("/")[0] : null) : space?.machine ?? null;
   return { cwd: pane?.cwd || f?.cwd || space?.folder, on };
 }
-// The run the panel shows, when a monitor card or the fleet's Diff picked one. Unset: the working
-// tree. The key includes it, so picking or clearing a run resets the view.
-const pickedRun = () => runFrom(shared("pi-changes.run"));
-const key = () => JSON.stringify({ ...location(), run: pickedRun()?.runId ?? null });
-// Reads write nothing under .git (no index refresh or lock, no fsmonitor cookie):
-// the folder watch would see it, and every refresh would start the next one.
-const READ = RUN_READ;
+const key = () => JSON.stringify(location());
 const countLines = (text) => text ? text.split("\n").length - Number(text.endsWith("\n")) : 0;
 
 // Numbers each diff line once, so a frame only draws the rows on screen.
@@ -104,14 +98,11 @@ export default class Changes extends View {
 
   refresh(cx) {
     if (this.loading || this.busy) return;
-    const { cwd, on } = location(), context = key(), picked = pickedRun();
+    const { cwd, on } = location(), context = key();
     if (context !== this.context) {
       this.context = context; this.root = null; this.files = []; this.open = null;
       this.setLines([]); this.message = ""; this.input.set_value(""); this.error = null; this.note = null; this.failure = null; this.watched = null; this.closed = false; this.limited = false;
-      this.run = picked; this.gone = false;
     }
-    // A run's review refs live in a repo on this machine, whatever terminal has focus.
-    if (picked) return this.refreshRun(picked, null, context, cx);
     if (!cwd) return;
     this.loading = true;
     cx.spawn(async (cx) => {
@@ -159,60 +150,11 @@ export default class Changes extends View {
     });
   }
 
-  // A run's changes: the files between its base and end refs, in the run's own folder. When
-  // either ref is gone (the review was approved or skipped), the panel says so and lists nothing.
-  refreshRun(picked, on, context, cx) {
-    const refs = refsFor(picked.runId);
-    if (!refs || !picked.cwd) return;
-    this.loading = true;
-    cx.spawn(async (cx) => {
-      try {
-        const cwdRun = picked.cwd, git = (args) => exec("git", [...RUN_READ, ...args], { cwd: cwdRun, on });
-        const top = await git(["rev-parse", "--show-toplevel"]);
-        if (key() !== context) return;
-        if (top.code !== 0) { this.root = null; this.files = []; this.setLines([]); this.open = null; this.error = "Not a git repository"; return; }
-        const root = top.stdout.trim();
-        const verify = await git(["rev-parse", "--verify", "--quiet", refs.base]), verifyEnd = await git(["rev-parse", "--verify", "--quiet", refs.end]);
-        if (key() !== context) return;
-        if (verify.code !== 0 || verifyEnd.code !== 0) {
-          this.root = root; this.on = on; this.gone = true; this.files = []; this.setLines([]); this.open = null; this.error = null;
-          return;
-        }
-        const listed = await exec("git", rangeArgs(refs), { cwd: root, on });
-        if (listed.code !== 0) throw Object.assign(new Error(listed.stderr), { raw: gitFailure(["git", ...rangeArgs(refs)], root, listed, "git diff failed") });
-        const files = [];
-        for (const entry of listed.stdout.split("\0")) {
-          const [a, d, ...parts] = entry.split("\t");
-          if (!parts.length) continue;
-          const path = parts.join("\t");
-          files.push({ path, status: "M", fresh: false, add: Number(a) || 0, del: Number(d) || 0, binary: a === "-" });
-        }
-        if (key() !== context) return;
-        this.root = root; this.on = on; this.hasHead = true; this.gone = false; this.files = files.slice(0, 1000); this.limited = files.length > 1000; this.error = null;
-        this.run = picked;
-        if (this.open && !files.some((f) => f.path === this.open)) { this.open = null; this.setLines([]); }
-        if (!this.open && !this.closed && files.length) this.open = files[0].path;
-        if (this.open) {
-          try { await this.load(this.open, context); }
-          catch (e) { if (key() === context) { this.setLines(["Cannot preview this diff (too large or unreadable)"]); this.failed({ action: "preview", target: this.open, raw: e.raw, text: "Cannot preview this diff (too large or unreadable)" }); } }
-        }
-      } catch (e) { if (key() === context) { this.error = String(e); this.failed({ action: "changes", target: this.root ?? cwdOrRun(), raw: e.raw, text: this.error }); } }
-      finally { this.loading = false; cx.notify(); }
-    });
-  }
-
   async load(path, context) {
     const file = this.files.find((f) => f.path === path), root = this.root, on = this.on;
     if (!file) return;
     let lines;
-    const run = this.run ? refsFor(this.run.runId) : null;
-    if (run) {
-      const argv = ["git", ...rangeArgs(run, path)];
-      const r = await exec("git", rangeArgs(run, path), { cwd: root, on });
-      if (r.code !== 0) throw Object.assign(new Error(r.stderr), { raw: gitFailure(argv, root, r, "git diff failed") });
-      const all = r.stdout.replace(/\n$/, "").split("\n"), first = all.findIndex((l) => l.startsWith("@@"));
-      lines = first < 0 ? [file.binary ? "Binary file changed" : "No text diff available"] : all.slice(first);
-    } else if (file.fresh || (!this.hasHead && file.status === "A")) {
+    if (file.fresh || (!this.hasHead && file.status === "A")) {
       const text = await readTextFile(`${root}/${path}`, { on }).catch(() => null);
       if (text === null) lines = ["Cannot preview this file (binary, too large, or unreadable)"];
       else if (text.includes("\0")) lines = ["Binary file · no text diff"];
@@ -293,21 +235,6 @@ export default class Changes extends View {
     cx.notify();
   }
 
-  // Back to the working-tree view: clears the picked run, so the next refresh lists the tree.
-  showWorkingTree(cx) {
-    setShared("pi-changes.run", null);
-    this.refresh(cx);
-    cx.notify();
-  }
-
-  // Opens the run's review in Neovim, as the fleet's Diff did before the panel.
-  openInNeovim(cx) {
-    const picked = this.run;
-    if (!picked) return;
-    run("terminal.open", { argv: ["nvim", "+AgentReview"], folder: picked.cwd, place: "tab" });
-    cx.notify();
-  }
-
   commit(cx) {
     if (!this.message.trim() || !this.root || this.busy || this.loading || this.context !== key()) return;
     const root = this.root, on = this.on, context = this.context, message = this.message.trim();
@@ -336,24 +263,12 @@ export default class Changes extends View {
       .child(div().flex_1().min_w(0).truncate().when(!!tint, (e) => e.text_color(tint)).child(text));
   }
 
-  // The header in run mode: the run's name, back to the working tree, and Neovim.
-  runHeader(t, add, del) {
-    return h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
-      .child(div().font_semibold().truncate().min_w(0).child(this.run.name))
-      .child(div().px(5).py(1).rounded(4).border_1().border_color(t.border).text_size(10).text_color(t.muted).child(`${this.files.length} files`))
-      .child(div().flex_1())
-      .child(div().text_size(11).text_color(t.ansi2).child(`+${add}`)).child(div().text_size(11).text_color(t.ansi1).child(`−${del}`))
-      .child(div().id("changes-working-tree").flex_none().text_size(11).text_color(t.accent).cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => this.showWorkingTree(cx)).child("Working tree"))
-      .child(div().id("changes-neovim").flex_none().text_size(11).text_color(t.accent).cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => this.openInNeovim(cx)).child("Open in Neovim"));
-  }
-
-  // What the file list says when it is empty. A run's refs being gone is its own message.
-  emptyText(inRun) {
-    if (this.gone) return "No review waiting for this run";
+  // What the file list says when it is empty.
+  emptyText() {
     if (this.error) return this.error;
     if (this.loading) return "Loading changes…";
     if (!this.root) return "No folder";
-    return inRun ? "No changes in this run" : "No uncommitted changes";
+    return "No uncommitted changes";
   }
 
   // Keyboard focus. While typing a commit message, only Escape is ours: the input has the rest.
@@ -367,20 +282,19 @@ export default class Changes extends View {
     if (e.key === "k" || e.key === "up") { cx.stop_propagation(); this.moveFile(-1, cx); return; }
     if (e.key === "g" && !e.modifiers?.shift) { cx.stop_propagation(); this.scrollDiffEdge(false, cx); return; }
     if (e.key === "G" || (e.key === "g" && e.modifiers?.shift)) { cx.stop_propagation(); this.scrollDiffEdge(true, cx); return; }
-    // `c` starts the commit message, which the working-tree view shows (a run is read-only).
-    if (e.key === "c" && !this.run) { cx.stop_propagation(); this.input.focus(); cx.notify(); return; }
+    // `c` starts the commit message, below the diff.
+    if (e.key === "c") { cx.stop_propagation(); this.input.focus(); cx.notify(); return; }
     if (e.key === "h" || e.key === "escape") { cx.stop_propagation(); run("pane.go", { direction: "left" }); }
   }
 
   render(cx) {
     if (key() !== this.context) this.refresh(cx);
     const t = theme(), add = this.files.reduce((n, f) => n + f.add, 0), del = this.files.reduce((n, f) => n + f.del, 0);
-    const inRun = Boolean(this.run);
-    const enabled = Boolean(!inRun && this.message.trim() && this.root && !this.busy && !this.loading);
+    const enabled = Boolean(this.message.trim() && this.root && !this.busy && !this.loading);
     const focused = this.handle.is_focused();
     return v_flex().id("changes").size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(focused ? t.accent : t.border).text_color(t.foreground).text_size(13).track_focus(this.handle)
       .on_key_down((e, cx) => this.onKey(e, cx))
-      .child(inRun ? this.runHeader(t, add, del) : h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
+      .child(h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
         .child(div().font_semibold().child("Changes"))
         .child(div().px(5).py(1).rounded(4).border_1().border_color(t.border).text_size(10).text_color(t.muted).child(`${this.files.length} files`))
         .child(div().flex_1()).child(div().text_size(11).text_color(t.ansi2).child(`+${add}`)).child(div().text_size(11).text_color(t.ansi1).child(`−${del}`)))
@@ -392,7 +306,7 @@ export default class Changes extends View {
           .child(div().w(14).text_size(11).text_color(STATUS_COLOR(t)[f.status] ?? t.blocked).child(f.status))
           .child(h_flex().flex_1().min_w(0).child(div().text_color(t.dim).truncate().child(parts.length ? parts.join("/") + "/" : "")).child(div().max_w(260).min_w(0).truncate().child(name)))
           .when(f.add > 0, (e) => e.child(div().text_size(11).text_color(t.ansi2).child(`+${f.add}`))).when(f.del > 0, (e) => e.child(div().text_size(11).text_color(t.ansi1).child(`−${f.del}`)));
-      })).when(!this.files.length, (e) => e.child(div().p(8).text_color(t.dim).child(this.emptyText(inRun)))))
+      })).when(!this.files.length, (e) => e.child(div().p(8).text_color(t.dim).child(this.emptyText()))))
         .child(Scrollbar.vertical("changes-list").absolute().inset_0()))
       .when(this.limited, el => el.child(div().px(12).py(4).text_size(11).text_color(t.dim).child("Showing the first 1,000 changed files")))
       .child(div().flex_1().min_h(0).relative().font_family(settings().font_family ?? "JetBrains Mono").text_size(11)
@@ -403,9 +317,8 @@ export default class Changes extends View {
         .when(!this.open && this.files.length > 0, (e) => e.child(div().absolute().top(6).px(12).text_color(t.dim).child("Select a file to view its changes"))))
       .when(Boolean(this.note), (e) => e.child(h_flex().px(10).pb(8).gap(6).items_center().child(div().flex_1().min_w(0).text_size(11).text_color(t.ansi1).child(this.note))
         .when(!!this.failure, (x) => x.child(div().id("changes-copy").flex_none().text_size(11).text_color(t.accent).cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { this.copyFailure().catch(() => {}); cx.notify(); }).child("Copy")))))
-      // A run is read-only: the commit row shows only in the working-tree view.
-      .when(!inRun, (e) => e.child(h_flex().flex_none().p(10).gap(8).border_t(1).border_color(t.border)
+      .child(h_flex().flex_none().p(10).gap(8).border_t(1).border_color(t.border)
         .child(div().id("commit-message").flex_1().min_w(0).h(32).px(10).flex().items_center().rounded(8).border_1().border_color(this.typing ? t.accent : t.border).cursor_text().on_mouse_down("left", (_e, cx) => cx.stop_propagation()).child(Input.new(this.input).h_full().text_size(12).text_color(t.foreground)))
-        .child(div().id("commit").h(32).px(14).flex().items_center().rounded(8).bg(enabled ? t.solid : t.raised).text_color(enabled ? t.solid_foreground : t.dim).text_size(12).when(enabled, (e) => e.cursor_pointer()).on_click((_e, cx) => this.commit(cx)).child(this.busy ? "Committing…" : "Commit"))));
+        .child(div().id("commit").h(32).px(14).flex().items_center().rounded(8).bg(enabled ? t.solid : t.raised).text_color(enabled ? t.solid_foreground : t.dim).text_size(12).when(enabled, (e) => e.cursor_pointer()).on_click((_e, cx) => this.commit(cx)).child(this.busy ? "Committing…" : "Commit")));
   }
 }

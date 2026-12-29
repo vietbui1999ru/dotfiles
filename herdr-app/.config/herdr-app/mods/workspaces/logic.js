@@ -204,7 +204,7 @@ export function attentionText(breaches, mergedCount) {
 // --------------------------------------------------------------- error reports
 
 // The text of a copyable error report (Markdown), for pasting into an agent session. The same
-// function is copied into the pi-fleet and pi-changes logic.js files (mods import nothing from
+// function is copied into the workspaces and pi-changes logic.js files (mods import nothing from
 // outside their folder); scripts/herdr-error-report.test.mjs fails if the copies drift apart.
 // Every field is optional except mod and action; a missing one is left out, never printed as
 // "undefined". Output fields are cut at REPORT_LIMIT characters with a note.

@@ -214,40 +214,6 @@ class PiWait(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.enqueued(), [8])
 
-    def test_review_decided(self):
-        # AC-4: only this run's pending record under .pi/agent-review/pending/ decides.
-        worktree = self.tmp / "wt"
-        pending = worktree / ".pi" / "agent-review" / "pending"
-        pending.mkdir(parents=True)
-
-        result = self.wait("review-decided", str(worktree), "run-1", "--release", "21")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.enqueued(), [21])
-        self.assert_event("released", executor="wait")
-
-        # Another run's record is not this run's decision.
-        (pending / "run-2.json").write_text("{}")
-        result = self.wait("review-decided", str(worktree), "run-1", "--release", "22")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.enqueued(), [21, 22])
-
-        # A record that disappears while waiting releases, without polling anything but the ledger.
-        record = pending / "run-3.json"
-        record.write_text("{}")
-        threading.Timer(0.1, lambda: record.unlink(missing_ok=True)).start()
-        result = self.wait("review-decided", str(worktree), "run-3", "--release", "23", "--timeout", "5", "--interval", "0.05")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.enqueued(), [21, 22, 23])
-        self.assertEqual(self.calls("herdr"), [])
-        self.assertEqual(self.calls("pueue")[-1], ["enqueue", "23"])
-
-        # A record that never goes fails without releasing.
-        (pending / "run-4.json").write_text("{}")
-        result = self.wait("review-decided", str(worktree), "run-4", "--release", "24", "--timeout", "0.3", "--interval", "0.05")
-        self.assertNotEqual(result.returncode, 0)
-        self.assertEqual(self.enqueued(), [21, 22, 23])
-        self.assert_event("failed", executor="wait")
-
     def test_requires_explicit_ids(self):
         # AC-5: no ids is a usage error, so a bare `pueue enqueue` can never release everything.
         self.fixture("gh.json", {"state": "MERGED"})

@@ -189,7 +189,7 @@ them to review the plan and choose an execution method before implementation.
 **"Plan complete and saved to `docs/plans/<filename>.md`. Please review the plan. Which execution approach would you prefer?**
 
 - **Subagent-driven** - A fresh subagent implements each task and a fresh reviewer checks it before the next one starts, then a whole-branch review at the end. Most thorough; costs a fresh context per task and per review.
-- **Pi dispatch (default)** - The plan file goes to Pi through pueue (delegate-pi, plan-handoff.md) in its own worktree; Pi commits as it works and agent-review gates the result. Cheapest on Claude usage; the plan must carry the whole design, since Pi works from it alone.
+- **Pi dispatch (default)** - The plan file goes to Pi through pueue (delegate-pi, plan-handoff.md) in its own worktree; Pi commits as it works and Claude verifies the result. Cheapest on Claude usage; the plan must carry the whole design, since Pi works from it alone.
 
 **For this plan I recommend <one of the two>, because <one sentence from the plan: how much the tasks depend on each other's interfaces, how many there are, what a shipped mistake would cost>. Does the plan capture what you want, and which approach should we use?"**
 

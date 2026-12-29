@@ -78,10 +78,9 @@ def pi_outcomes(task_ids):
             result = subprocess.run([executable, task_id, "--json"], capture_output=True, text=True, timeout=10)
             data = json.loads(result.stdout) if result.returncode == 0 else None
             if (not isinstance(data, dict)
-                    or not isinstance(data.get("outcome"), str)
-                    or not isinstance(data.get("reviewWaiting"), bool)):
+                    or not isinstance(data.get("outcome"), str)):
                 raise ValueError("invalid outcome")
-            results.append(f"- Pi task {task_id}: {data['outcome']}; review waiting={str(data['reviewWaiting']).lower()}")
+            results.append(f"- Pi task {task_id}: {data['outcome']}")
         except (OSError, subprocess.SubprocessError, ValueError, json.JSONDecodeError):
             results.append(f"- Pi task {task_id}: unknown (outcome unavailable)")
     return results
@@ -138,12 +137,6 @@ def cmd_view(args):
     if not task.is_file():
         fail(f"task record missing: {task_rel}")
     task_text = task.read_text(errors="replace")
-    pending = worktree / ".pi/agent-review/pending"
-    if not pending.is_dir():
-        review_state = "missing"
-    else:
-        reviews = sorted(p.name for p in pending.glob("*.json"))
-        review_state = ", ".join(reviews) if reviews else "present; no records"
     index = session_index_path(main)
     index_state = "missing"
     session_state = "unknown"
@@ -193,7 +186,6 @@ def cmd_view(args):
             f"Worktree: [{branch}]({worktree_link})\n\nTask: [{args.task}]({task_link})\n\n"
             "## Spec and plan pointers\n\n" + "\n".join(pointers) + "\n\n"
             "## Observed runtime sources\n\n"
-            f"- Local pending reviews: {review_state}\n"
             f"- Common session index: {index_state}; {session_state}\n"
             + "\n".join(pi_outcomes(args.pi_task)) + "\n\n"
             "These are observations only; missing or stale source data is not a task decision.\n")

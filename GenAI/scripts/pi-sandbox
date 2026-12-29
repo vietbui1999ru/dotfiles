@@ -45,8 +45,6 @@ if top=$(git -C "$PWD" rev-parse --show-toplevel 2>/dev/null); then
   if [[ -e $wt/.jj ]] && [[ $jjdir != $repo_root/.jj/repo && $jjdir != $wt/.jj ]]; then
     print -u2 -- "pi-sandbox: jj store $jjdir is outside $repo_root; refusing"; exit 1
   fi
-  # The agent-review extension watches decisions/; the profile lets it read but not create it.
-  mkdir -p -- "$wt/.pi/agent-review/decisions"
 fi
 
 # Provider keys come from the secrets file here, outside the sandbox, one at a time;

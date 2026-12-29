@@ -25,7 +25,7 @@ const TERMINAL_RESERVE_PX = 200;
 const LOOKUP_MS = 30000;
 // The status line's snapshot folder (GenAI/claude/.claude/statusline-command.sh).
 const STATE = () => `${home()}/.local/state/claude-tui`;
-// The gate-event log written by GenAI/scripts/agent-review and GenAI/scripts/spec (one JSON line each).
+// The gate-event log written by GenAI/scripts/spec (one JSON line each).
 const GATES = () => `${home()}/.local/state/herdr-mods`;
 const COLOR = { normal: "muted", attention: "working", error: "blocked" };
 // The band's normal height. The leader grows it to two hint lines while cmd-k is open.

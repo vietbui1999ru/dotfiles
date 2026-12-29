@@ -33,7 +33,7 @@ test('a narrow band drops style, then local, then stash', () => {
 })
 
 test('the Pi hand-off chip is one icon and reserves two cells', () => {
-  const handoff = { kind: 'single' as const, text: '', id: 12, glyph: '!', state: 'Failed' as const, model: 'openai/gpt', effort: 'high', elapsed: '3m', tokens: '12k', cost: '$0.10', files: 2, label: 'fix', review: 'changes requested' as const, exit: 1 }
+  const handoff = { kind: 'single' as const, text: '', id: 12, glyph: '!', state: 'Failed' as const, model: 'openai/gpt', effort: 'high', elapsed: '3m', tokens: '12k', cost: '$0.10', files: 2, label: 'fix', exit: 1 }
   const fits = layoutBand({ ...full, handoff, width: 98, wt: true, history: true })
   expect(fits.wt).toBe('⎇')
   expect(fits.history).toBe('⟲')

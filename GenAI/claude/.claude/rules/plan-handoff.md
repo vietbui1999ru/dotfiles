@@ -15,20 +15,18 @@ Spell the command exactly like this: the literal absolute path, unquoted, where 
 
 pi-dispatch builds the pueue task: `pi-view --tui pi --model … --session-id pueue-<slug> -p "$(cat <task-file>)" < /dev/null`, run in `--cwd`. The task text is read inside the task, so it never sits in pueue's stored command. The slug, label and session id are generated fresh from the task file name for every dispatch. An approved plan is implementation, so it dispatches with the default `--mode tui`: from a herdr pane, the pane runs Pi's own interactive TUI on the plan, the person can steer and queue in it, and the task lasts until they quit Pi. Search, exploration, viewing and review dispatches pass `--mode view`, which only streams the transcript. Outside herdr both run as a plain dispatch. Every run goes through `pi-sandbox`.
 
-`--cwd` must be an existing linked worktree at `<repo>/.claude/worktrees/<name>`, on a branch other than `main` or `master`: create it first (`jw new <branch>`) and run Pi inside it. agent-review snapshots only the run's working directory, so a Pi run started in the main checkout that edits a worktree it made itself leaves no review at all. Never ask Pi to create its own worktree. Set an explicit model (`--model`, which must be in Pi's `enabledModels`) or tier (`--tier high|medium|low`) per `model-routing.md`; never rely on defaults. The task file must be a regular file under 256 KiB inside the worktree, `~/.claude/plans` or `$TMPDIR`. From a Claude session, use the worktree or `~/.claude/plans`: pi-dispatch runs outside the sandbox with the person's own `$TMPDIR`, so the sandbox's temp folder is refused. Keep the worktree's branch name within 16 characters.
+`--cwd` must be an existing linked worktree at `<repo>/.claude/worktrees/<name>`, on a branch other than `main` or `master`: create it first (`jw new <branch>`) and run Pi inside it. Never ask Pi to create its own worktree. Set an explicit model (`--model`, which must be in Pi's `enabledModels`) or tier (`--tier high|medium|low`) per `model-routing.md`; never rely on defaults. The task file must be a regular file under 256 KiB inside the worktree, `~/.claude/plans` or `$TMPDIR`. From a Claude session, use the worktree or `~/.claude/plans`: pi-dispatch runs outside the sandbox with the person's own `$TMPDIR`, so the sandbox's temp folder is refused. Keep the worktree's branch name within 16 characters.
 
 `pi-dispatch status`, `pi-dispatch log <id>` and `pi-dispatch wait <id>...` are the read-only views of the queue. `pueue kill`, `pueue clean` and `pi-queue` are the person's commands.
 
 Keep these tasks in Claude:
 
 - Debugging and root-cause work: each next step depends on the previous result, so async delegation loses the hypothesis chain.
-- The review gate: `agent-review`, `post-run-verifier`, and `pi-lens`. Pi must not edit the gate that reviews Pi.
-
-Never run `agent-review approve`: approving a Pi run is the person's decision, made with the confirmation dialog, not an agent's.
+- The automatic checks on Pi's work: `post-run-verifier` and `pi-lens`. Pi must not edit the checks that judge Pi.
 
 Pi handles everything else by default, including multi-file features, migrations, and refactors.
 
-After dispatch, report the pueue task ID. Pi commits as it works; on collection, review its commits and revert what you reject. In `~/dotfiles`, use `:AgentReview` for the live review gate.
+After dispatch, report the pueue task ID. Pi commits as it works; on collection, review its commits and revert what you reject.
 
 Claude may drive a nested Claude Code session for a live gate only inside a detached tmux session it creates, named claude-<purpose>, through tmux send-keys -t claude-… and tmux capture-pane. It never sends keys to any other tmux session, never answers a nested session's permission prompt beyond what the gate needs, and kills the session when the gate ends.
 

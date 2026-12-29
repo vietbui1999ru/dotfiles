@@ -8,8 +8,8 @@ import { PALETTE, type Tone } from './palette'
 type Elements = ReturnType<EngineInterface['ui']['resolve']>
 export type BandData = { dir: string; model: string; usage: Usage; git: GitSnapshot | null; style: string | null; handoff?: HandoffSegment; width?: number; onPi?: () => void; onWorktrees?: () => void; onPiHistory?: () => void; onDraftPrs?: () => void; onBlocks?: () => void; openAlerts?: number; blocks?: number; piQueue?: string }
 
-const handoffTone = (state: HandoffSegment['state'] | undefined, review: HandoffSegment['review']): Tone => {
-  if (review === 'pending' || review === 'decided, waiting for the next Pi run in this repo' || state === 'Queued' || state === 'Paused' || state === 'Stashed') return 'yellow'
+const handoffTone = (state: HandoffSegment['state'] | undefined): Tone => {
+  if (state === 'Queued' || state === 'Paused' || state === 'Stashed') return 'yellow'
   if (state === 'Failed' || state === 'Killed') return 'red'
   if (state === 'Done') return 'green'
   return 'teal'
@@ -23,7 +23,7 @@ export const drawBand = ({ Box, Text, Button }: Elements, d: BandData) => {
     ...(gi > 0 ? [<Text key={`sep-${gi}`} color={PALETTE.muted}>{SEP}</Text>] : []),
     ...group.flatMap((seg, si) => (si > 0 ? [' ', run(seg, `seg-${gi}-${si}`)] : [run(seg, `seg-${gi}-${si}`)])),
   ])
-  const piColor = d.handoff ? PALETTE[handoffTone(d.handoff.state, d.handoff.review)] : PALETTE.muted
+  const piColor = d.handoff ? PALETTE[handoffTone(d.handoff.state)] : PALETTE.muted
 
   return (
     <Box flexDirection="row" justifyContent="space-between" columnGap={1}>

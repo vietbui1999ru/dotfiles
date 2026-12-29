@@ -3,9 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
-	approveMessage,
 	canClose,
-	cleanupRows,
 	clearableRows,
 	clearMessage,
 	duration,
@@ -15,8 +13,6 @@ import {
 	nextAddress,
 	piRows,
 	planSync,
-	removeMessage,
-	reviewRows,
 	spawnArgs,
 	byUrgency,
 	pinnedFirst,
@@ -229,62 +225,6 @@ test("duration formats minutes, hours and days as the agents mod does", () => {
   assert.equal(duration(12 * 60000), "12m");
   assert.equal(duration(3 * 3600000), "3h");
   assert.equal(duration(2 * 86400000), "2d");
-});
-
-const review = (over) => ({ runId: "abcdef123456", owner: "/w", branch: "b", name: "n", startedAt: "2026-11-02", ...over });
-
-test("reviewRows drops runs that cannot be approved", () => {
-	for (const over of [{ orphan: true }, { processing: true }, { error: true }, { landed: true }, { owner: null }]) {
-		assert.deepEqual(reviewRows([review(over)]), []);
-	}
-	assert.deepEqual(reviewRows("nope"), []);
-	assert.deepEqual(reviewRows([null]), []);
-});
-
-test("reviewRows names a run by name, then branch, then short id, oldest first", () => {
-	assert.equal(reviewRows([review()])[0].name, "n");
-	assert.equal(reviewRows([review({ name: "" })])[0].name, "b");
-	assert.equal(reviewRows([review({ name: "", branch: "" })])[0].name, "abcdef12");
-	const order = reviewRows([review({ runId: "new", startedAt: "2026-11-09" }), review({ runId: "old", startedAt: "2026-11-01" })]);
-	assert.deepEqual(order.map((r) => r.runId), ["old", "new"]);
-});
-
-test("approveMessage is null only for an exit 0 with ok true", () => {
-	assert.equal(approveMessage(0, '{"ok":true}'), null);
-	assert.equal(approveMessage(2, '{"ok":true}'), "Approve failed");
-	assert.equal(approveMessage(0, '{"ok":false}'), "Approve failed");
-	assert.equal(approveMessage(2, '{"ok":false,"reason":"not-confirmed","message":"x"}'), "Cancelled");
-	assert.equal(approveMessage(2, '{"ok":false,"reason":"tree-changed","message":"changed"}'), "changed");
-	assert.equal(approveMessage(1, "not json"), "Approve failed");
-});
-
-test("cleanupRows keeps landed and orphan runs with a directory, oldest first", () => {
-	const rows = cleanupRows([
-		{ runId: "new", landed: true, owner: "/w/a", branch: "x", startedAt: "2026-11-09" },
-		{ runId: "old", orphan: true, owner: null, repo: "/repo", name: "", branch: "b", startedAt: "2026-11-01" },
-		{ runId: "busy", landed: true, owner: "/w/c", processing: true, startedAt: "2026-11-02" },
-		{ runId: "open", owner: "/w/d", startedAt: "2026-11-03" },
-		{ runId: "nocwd", orphan: true, owner: null, repo: null, startedAt: "2026-11-04" },
-	]);
-	assert.deepEqual(rows.map((r) => r.runId), ["old", "new"]);
-	assert.equal(rows[0].cwd, "/repo");
-	assert.equal(rows[0].kind, "orphan");
-	assert.equal(rows[0].name, "b");
-	assert.equal(rows[1].kind, "landed");
-	assert.equal(rows[1].cwd, "/w/a");
-});
-
-test("cleanupRows names an unnamed run by its short id and handles non-arrays", () => {
-	assert.equal(cleanupRows([{ runId: "abcdef123456", landed: true, owner: "/w" }])[0].name, "abcdef12");
-	assert.deepEqual(cleanupRows(undefined), []);
-	assert.deepEqual(cleanupRows({}), []);
-});
-
-test("removeMessage is null only for an exit 0 with ok true", () => {
-	assert.equal(removeMessage(0, '{"ok":true}'), null);
-	assert.equal(removeMessage(2, '{"ok":false,"reason":"x","message":"Still open"}'), "Still open");
-	assert.equal(removeMessage(2, '{"ok":false}'), "Remove failed");
-	assert.equal(removeMessage(1, "not json"), "Remove failed");
 });
 
 test("canClose needs a settled run: a turn taken and idle or done", () => {

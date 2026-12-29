@@ -15,7 +15,7 @@ const needsSeatbelt = { skip: !onMac && "needs macOS Seatbelt" };
 const root = realpathSync(mkdtempSync(join(tmpdir(), "pi-sandbox-")));
 const home = join(root, "home");
 const repo = join(root, "dotfiles");
-for (const dir of [join(home, ".pi/agent/extensions"), join(home, ".pi/agent/sessions"), join(home, "repos/Obsidian"), join(repo, "scripts")]) {
+for (const dir of [join(home, ".pi/agent/extensions"), join(home, ".pi/agent/sessions"), join(home, "repos/Obsidian"), join(repo, "scripts"), join(repo, ".pi/locked")]) {
 	mkdirSync(dir, { recursive: true });
 }
 spawnSync("git", ["init", "-q"], { cwd: repo });
@@ -24,7 +24,7 @@ after(() => rmSync(root, { recursive: true, force: true }));
 // Claude's settings are the policy source; this fixture stands in for ~/.claude/settings.json.
 const settings = join(root, "settings.json");
 writeFileSync(settings, JSON.stringify({ sandbox: { filesystem: { denyWrite: [
-	"~/.pi/agent/extensions", "~/repos/Obsidian/Focus.md", "**/.pi/agent-review/decisions",
+	"~/.pi/agent/extensions", "~/repos/Obsidian/Focus.md", "**/.pi/locked",
 ] } } }));
 const sandboxEnv = (extra = {}) => ({ ...process.env, HOME: home, PI_VIEW_SECRETS: join(root, "no-secrets"), PI_SANDBOX_SETTINGS: settings, ...extra });
 const inSandbox = (args, extra) => spawnSync("zsh", [SCRIPT, ...args], { cwd: repo, encoding: "utf8", timeout: 10000, env: sandboxEnv(extra) });
@@ -37,11 +37,10 @@ test("writes inside the worktree and Pi's session store pass", needsSeatbelt, ()
 	assert.ok(writes(`touch '${home}/.pi/agent/sessions/s.jsonl'`));
 });
 
-test("Pi's extensions, the focus board and review decisions are read-only", needsSeatbelt, () => {
+test("Pi's extensions, the focus board and a globbed path are read-only", needsSeatbelt, () => {
 	assert.ok(!writes(`echo x > '${home}/.pi/agent/extensions/x.ts'`));
 	assert.ok(!writes(`echo x > '${home}/repos/Obsidian/Focus.md'`));
-	assert.ok(!writes("echo x > .pi/agent-review/decisions/run.json"));
-	assert.ok(existsSync(join(repo, ".pi/agent-review/decisions")), "the launcher creates decisions/ before the sandbox starts");
+	assert.ok(!writes("echo x > .pi/locked/run.json"));
 });
 
 // Decided 2026-11-11: harness folders stay writable in worktrees until system-pin (Slice S4).

@@ -34,7 +34,6 @@ export type PiProgress = {
 export type TrackedTask = {
   id: number
   sessionId?: string
-  runId?: string
   label?: string
   cwd: string
   addedMs: number
@@ -81,13 +80,10 @@ export type SafetyBlockRow = SafetyBlock & { verdict?: SafetyVerdict }
 // The Blocks pane: this session's bash-safety blocks, newest first, with any human verdict.
 export type SafetyBlocksState = { loading: boolean; rows: SafetyBlockRow[]; selected?: string }
 
-// The gates pane (hooks/gates.ts, gates.tsx): specs awaiting approval and Pi runs awaiting review.
+// The gates pane (hooks/gates.ts, gates.tsx): specs awaiting approval.
 export type SpecState = 'draft' | 'approved' | 'stale' | 'invalid'
-export type SpecRow = { kind: 'spec'; key: string; worktree: string; branch: string; path: string; rel: string; state?: SpecState; error?: string }
-export type ReviewEntry = { runId: string; owner: string | null; branch: string; name: string; startedAt: string; processing: boolean; error: boolean; landed: boolean; decided: boolean; orphan: boolean }
-export type ReviewRow = { kind: 'review'; key: string; worktree: string | null; entry: ReviewEntry }
-export type GateRow = SpecRow | ReviewRow
-export type GatesState = { rows: GateRow[]; headers: Record<string, string>; selected?: string; detail?: string; busy: string[]; last: Record<string, string>; confirm?: string; reviewsUnavailable?: boolean; hideOrphans?: boolean }
+export type SpecRow = { key: string; worktree: string; branch: string; path: string; rel: string; state?: SpecState; error?: string }
+export type GatesState = { rows: SpecRow[]; headers: Record<string, string>; selected?: string; detail?: string; busy: string[]; last: Record<string, string>; confirm?: string }
 
 // The focus board (hooks/focus.ts) as `GenAI/scripts/focus status --json` prints it, and its pane.
 // `read_only` is set only when a cwd was passed to status.
@@ -101,10 +97,7 @@ export type PreviewFacts = { command: string; reason: string; targets?: readonly
 
 export type HistoryState = {
   tasks: PueueTask[]
-  reviews: Record<number, 'pending' | 'decided, waiting for the next Pi run in this repo' | 'approved' | 'changes requested' | undefined>
   usage: Record<string, HistoryCache | undefined>
-  /** Keyed `<id>:<endMs>` (pueue reuses ids): whether that finished Failed(1) run's log shows it left a review. */
-  leftReviews: Record<string, boolean>
   filter: 'all' | 'done' | 'failed' | 'killed'
   limit: number
   selectedId?: number
@@ -142,25 +135,6 @@ declare module 'claude-code' {
       worktrees: WorktreeState
       draftPrs: DraftPrsState
       gates: GatesState
-      /** This session's own turn, so a patch landing waits while it is mid-turn. */
-      'review-turn': { started: boolean }
-      review: {
-        tabs: { key: string; agent: string; kind: 'pi' | 'claude' | 'spec'; label: string; file: string; base: string; runId?: string; specPath?: string; shared?: string[]; unread?: boolean }[]
-        selected?: string
-        hunk: number
-        worktree?: string
-        focus?: { kind: 'pi' | 'claude' | 'spec'; runId?: string; specPath?: string; worktree?: string }
-        composer?: { tab: string; kind: 'comment' | 'patch'; text: string }
-        answerer?: Record<string, number>
-        unread?: Record<string, boolean>
-        notified?: string[]
-        confirm?: string
-        returned?: Record<string, string[]>
-        note?: string
-        findings?: Record<string, string[]>
-        lens?: Record<string, string[]>
-        checks?: Record<string, string>
-      }
       sendIt: boolean
       safetyBlocks: SafetyBlocksState
       blastFacts: PreviewFacts | null

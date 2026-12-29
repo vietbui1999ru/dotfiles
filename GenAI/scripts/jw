@@ -32,7 +32,7 @@ DELETE_IGNORED=(
 
 # Gitignored paths `jw rm` archives instead of deleting, because they are records.
 ARCHIVE_IGNORED=(
-  '.pi/'                 # .pi/agent-review/decisions: the record of approved Pi runs
+  '.pi/'                 # Pi's runtime files for this workspace
   '.agents/events.jsonl' # the workspace's agent event log
   '.agents/sessions/'    # saved session notes (auto-clear and save-session write them)
   '.pi-lens-probe-home/' # pi-lens logs from the Pi runs in this workspace

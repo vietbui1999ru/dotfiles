@@ -1,4 +1,4 @@
-/** The one set of outcome rules: pueue, the review gate, Pi's log and the saved check record. */
+/** The one set of outcome rules: pueue, Pi's log and the saved check record. */
 
 export type CheckRecord = {
   phase: 'checking' | 'done'
@@ -16,7 +16,6 @@ export type OutcomeInputs = {
   agentStatus?: string
   /** now minus the session log's last write. */
   logAgeMs?: number
-  reviewPending: boolean
   check?: CheckRecord
   head?: { commit: string; diffHash: string }
 }
@@ -30,7 +29,6 @@ export type DerivedOutcome = {
   outcome: Outcome
   round?: number
   tone: OutcomeTone
-  reviewWaiting: boolean
 }
 
 /** Ten minutes without a session-log write. */
@@ -68,13 +66,12 @@ export const deriveOutcome = (input: OutcomeInputs): DerivedOutcome => {
     outcome,
     ...(round !== undefined ? { round } : {}),
     tone: toneOf(outcome),
-    reviewWaiting: input.reviewPending,
   })
   // 1. pueue's own non-run states.
   if (pueue.state === 'Queued' || pueue.state === 'Paused') return derive('queued')
   if (pueue.state === 'Killed') return derive('killed')
-  // 2. A crash, but exit 3 is the review gate asking for a person, and old runs used 1.
-  if (pueue.state === 'Failed' && !(pueue.exit === 3 || (pueue.exit === 1 && input.reviewPending))) return derive('failed')
+  // 2. A crash.
+  if (pueue.state === 'Failed') return derive('failed')
   // 3. The automatic check is running.
   if (check?.phase === 'checking') return derive('checking')
   // 4. A saved result for exactly this worktree state.

@@ -5,22 +5,20 @@
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { exec, theme, home, settings, run, setShared } from "herdr";
+import { exec, theme, home, settings } from "herdr";
 import { elapsed, tokens, cost, capLines, firstLine, OUTCOME_WORD, clearableIds } from "./format.js";
 
 const POLL_MS = 3000;
 const SPIN = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
-const GLYPH = { running: SPIN[0], queued: "○", paused: "‖", success: "●", review: "◐", reviewed: "●", killed: "✕", failed: "✕" };
+const GLYPH = { running: SPIN[0], queued: "○", paused: "‖", success: "●", killed: "✕", failed: "✕" };
 const MONO = () => settings().font_family ?? "JetBrains Mono";
 
-// The theme colour for each outcome. Review reads in the attention colour.
+// The theme colour for each outcome.
 const TONE = {
 	running: "working",
 	queued: "idle",
 	paused: "dim",
 	success: "done",
-	reviewed: "done",
-	review: "blocked",
 	killed: "dim",
 	failed: "blocked",
 };
@@ -99,7 +97,7 @@ export default class PiMonitor extends View {
 	}
 
 	header(t) {
-		const s = this.feed?.summary ?? { running: 0, queued: 0, review: 0, failed: 0, cost: 0 };
+		const s = this.feed?.summary ?? { running: 0, queued: 0, failed: 0, cost: 0 };
 		const badge = (n, label, color) =>
 			h_flex()
 				.gap(5)
@@ -125,31 +123,11 @@ export default class PiMonitor extends View {
 			.when(Boolean(this.clearNote), (el) => el.child(div().text_size(11.5).text_color(t.blocked).child("Clear failed")))
 			.child(badge(s.running, "running", t[TONE.running] ?? t.dim))
 			.child(badge(s.queued, "queued", t.muted))
-			.child(badge(s.review, "needs review", t[TONE.review] ?? t.dim))
 			.child(badge(s.failed, "failed", t[TONE.failed] ?? t.dim))
 			.child(div().pl(6).text_size(11.5).text_color(t.dim).child(cost(s.cost)))
 			.when(Boolean(this.feed) && Boolean(this.feedError), (el) =>
 				el.child(div().pl(6).text_size(11.5).text_color(t.blocked).child("Feed stale")),
 			);
-	}
-
-	// Opens a waiting review's changes in the Changes panel, on the review's own folder. Stops the
-	// click so the card does not also select the task.
-	changesButton(t, task) {
-		return div()
-			.id(`pm-changes-${task.id}`)
-			.flex_none()
-			.text_size(11)
-			.text_color(t.accent)
-			.cursor_pointer()
-			.hover((s) => s.text_color(t.foreground))
-			.on_click((_e, cx) => {
-				cx.stop_propagation();
-				setShared("pi-changes.run", { runId: task.reviewRunId, cwd: task.path, name: task.label || task.session || task.reviewRunId.slice(0, 8) });
-				run("layout.select", { stack: "panel-body", child: "changes" });
-				run("layout.show", { id: "panel" });
-			})
-			.child("Changes");
 	}
 
 	// Two clicks, as the fleet's buttons: the first arms it, a second click within 3 seconds acts.
@@ -213,8 +191,7 @@ export default class PiMonitor extends View {
 					.child(div().text_color(tone).when(task.outcome === "running", (el) => el.frames(SPIN, 90)).child(glyph))
 					.child(div().flex_none().text_size(11).text_color(t.dim).child(`#${task.id}`))
 					.child(div().flex_1().min_w(0).truncate().font_semibold().text_color(t.foreground).child(task.label || task.session || ""))
-					.child(div().flex_none().text_size(11).text_color(tone).child(OUTCOME_WORD[task.outcome] ?? task.outcome))
-					.when(task.outcome === "review" && Boolean(task.reviewRunId), (el) => el.child(this.changesButton(t, task))),
+					.child(div().flex_none().text_size(11).text_color(tone).child(OUTCOME_WORD[task.outcome] ?? task.outcome)),
 			)
 			.child(
 				h_flex()

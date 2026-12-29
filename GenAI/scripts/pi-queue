@@ -158,19 +158,10 @@ def fact_outcome(args):
     return "pending", f"pi#{task} {outcome}"
 
 
-def fact_review_decided(args):
-    worktree, run_id = args
-    record = Path(worktree) / ".pi" / "agent-review" / "pending" / f"{run_id}.json"
-    if record.exists():
-        return "pending", f"review {run_id} still pending"
-    return "held", f"review {run_id} decided"
-
-
 FACTS = {
     "pr-merged": (fact_pr_merged, 1),
     "spec-approved": (fact_spec_approved, 1),
     "outcome": (fact_outcome, 2),
-    "review-decided": (fact_review_decided, 2),
 }
 
 

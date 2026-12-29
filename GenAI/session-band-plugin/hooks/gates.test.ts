@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { parseWorktrees } from './worktrees'
-import { specBranch, specRows, parseSpecStatus, specArgv, approveTimeoutMs, editRemoteArgv, parseReviewList, reviewRows, REVIEW_LIST_ARGV, skipArgv } from './gates'
+import { specBranch, specRows, parseSpecStatus, specArgv, approveTimeoutMs, editRemoteArgv, matchingSocket, needsRejectConfirm, paneRunArgv, splitArgv } from './gates'
 
 test('gates builds spec argv, baseline timeout and space-safe Neovim edit argv', () => {
   expect(specArgv('/h', 'status', '/r/SPEC.md')).toEqual(['/h/dotfiles/GenAI/scripts/spec', 'status', '/r/SPEC.md'])
@@ -12,18 +12,18 @@ test('gates builds spec argv, baseline timeout and space-safe Neovim edit argv',
   expect(editRemoteArgv('/s', '/a%#|"\\/SPEC.md')[4]).toBe('<C-\\><C-N>:edit /a\\%\\#\\|\\"\\\\/SPEC.md<CR>')
 })
 
-test('gates parses only review arrays, drops missing ids and keys orphan rows', () => {
-  expect(parseReviewList('not json')).toBeUndefined()
-  expect(parseReviewList('{"a":1}')).toBeUndefined()
-  const entries = [
-    { runId: 'run-1', owner: '/r', branch: 'main', name: 'one', startedAt: '', processing: false, error: false, landed: true, decided: false, orphan: false },
-    { runId: 'run-2', owner: null, branch: '', name: '', startedAt: '', processing: false, error: false, landed: false, decided: false, orphan: true },
-  ]
-  const parsed = parseReviewList(JSON.stringify([...entries, {}, null]))
-  expect(parsed).toEqual(entries)
-  expect(reviewRows(parsed!)).toEqual(entries.map(entry => ({ kind: 'review', key: `review:${entry.runId}`, worktree: entry.owner, entry })))
-  expect(REVIEW_LIST_ARGV('/h')).toEqual(['/h/dotfiles/GenAI/scripts/agent-review', 'list', '--all', '--json'])
-  expect(skipArgv('/h', 'run-2')).toEqual(['/h/dotfiles/GenAI/scripts/agent-review', 'skip', 'run-2'])
+test('gates edit picks the Neovim serving the matching repository or worktree', () => {
+  expect(matchingSocket('/repo', [{ path: '/tmp/a', cwd: '/other' }, { path: '/tmp/b', cwd: '/repo/worktree' }])).toBe('/tmp/b')
+  expect(matchingSocket('/repo', [{ path: '/tmp/a', cwd: '/other' }])).toBeUndefined()
+  expect(matchingSocket('/repo', [{ path: '/tmp/home', cwd: '/' }])).toBeUndefined()
+  expect(splitArgv('/repo')).toEqual(['herdr', 'pane', 'split', '--current', '--direction', 'right', '--cwd', '/repo'])
+  expect(paneRunArgv('w1:p2', '/tmp/nvim')).toEqual(['herdr', 'pane', 'run', 'w1:p2', 'nvim', '--listen', '/tmp/nvim'])
+})
+
+test('Reject requires a second press for the same row', () => {
+  expect(needsRejectConfirm(undefined, 'row-1')).toBe(true)
+  expect(needsRejectConfirm('row-1', 'row-1')).toBe(false)
+  expect(needsRejectConfirm('row-2', 'row-1')).toBe(true)
 })
 
 const trees = parseWorktrees('worktree /r\nHEAD abcdef123\nbranch refs/heads/feat/x\n\nworktree /r/.claude/worktrees/w\nHEAD abcdef123\nbranch refs/heads/feat/x\n')

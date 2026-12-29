@@ -44,14 +44,12 @@ export const OUTCOME_WORD = {
   queued: "Queued",
   paused: "Paused",
   success: "Done",
-  review: "Needs review",
-  reviewed: "Reviewed",
   killed: "Killed",
   failed: "Failed",
 };
 
-// The ids of finished tasks the monitor may clear: success, reviewed and killed. Tasks
-// that still need the person (review, failed) and any not yet finished are left out.
+// The ids of finished tasks the monitor may clear: success and killed. Tasks
+// that still need the person (failed) and any not yet finished are left out.
 export function clearableIds(tasks) {
-  return (tasks ?? []).filter((t) => ["success", "reviewed", "killed"].includes(t.outcome)).map((t) => t.id);
+  return (tasks ?? []).filter((t) => ["success", "killed"].includes(t.outcome)).map((t) => t.id);
 }

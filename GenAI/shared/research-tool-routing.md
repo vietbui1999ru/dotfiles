@@ -109,8 +109,7 @@ Claude Code's EnterWorktree adds `worktree-` to the branch name, so give it at
 most 7 characters, or create the worktree with `git worktree add -b <branch>`.
 
 Still ask before push, force-push, merge, rebase, `reset --hard`, and deleting
-branches. The review gates (`agent-review`, `:AgentReview`) apply to what is
-pushed or merged, not to commits.
+branches.
 
 Check a pull request's live state before you name it to the user or push more
 commits to its branch: `gh pr view <n>` or `gh pr list --state all`. The user

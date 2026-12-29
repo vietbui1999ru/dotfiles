@@ -152,16 +152,11 @@ class Takeover(unittest.TestCase):
         text=(self.inbox/note).read_text()
         self.assertIn('summary_missing: "true"',text)
         self.takeover(note,"--dry-run")
-    def test_pending_review_ignored_bytes_and_injection_preserved(self):
+    def test_ignored_bytes_and_injection_preserved(self):
         (self.wt/".gitignore").write_text("ignored\n")
         (self.wt/"ignored").write_bytes(b"private bytes")
-        review=self.wt/".pi/agent-review/pending/r.json"
-        review.parent.mkdir(parents=True); review.write_text('{"runId":"r","endTree":"old"}')
         note=self.checkpoint("Text `touch /tmp/never` $(echo untrusted)")
-        before=review.read_bytes()
         self.takeover(note,"--owner-released")
-        self.assertEqual(review.read_bytes(),before)
         self.assertEqual((self.wt/"ignored").read_bytes(),b"private bytes")
-        self.assertIn("pending",json.loads((self.home/"capture").read_text())["argv"][2])
 
 if __name__=="__main__": unittest.main()

@@ -41,7 +41,7 @@ For long tasks that run in the background while you continue work.
 
 Agents queue Pi only through `pi-dispatch`, spelled as above: the literal absolute path, unquoted, as the whole Bash command. Claude's sandbox exempts it by that literal text only; `$HOME/...`, `~/...`, a relative path, an env prefix or a chained second command leave it sandboxed, where the pueue socket is unreachable. Raw `pueue add`, `pueue kill`, `pueue clean` and `pi-queue` are the person's commands.
 
-pi-dispatch builds the pueue task: it generates a fresh slug from the task file name (11 characters plus a 4-hex suffix), labels the task with it, passes `--session-id pueue-<slug>`, reads the task text inside the task, and runs `pi-view` under `pi-sandbox`. `--cwd` must be an existing linked worktree at `<repo>/.claude/worktrees/<name>` on a branch other than `main` or `master`: agent-review snapshots only the run's working directory, so a Pi run started in the main checkout that edits a worktree it made itself leaves no review. Never ask Pi to create its own worktree. Parallel tasks that edit code each get their own worktree; name each worktree's branch within 16 characters. `--model` must be in Pi's `enabledModels`, or pass `--tier high|medium|low`. Subagent mode is synchronous, not a pueue dispatch: keep `--no-session` there and never add `--session-id`.
+pi-dispatch builds the pueue task: it generates a fresh slug from the task file name (11 characters plus a 4-hex suffix), labels the task with it, passes `--session-id pueue-<slug>`, reads the task text inside the task, and runs `pi-view` under `pi-sandbox`. `--cwd` must be an existing linked worktree at `<repo>/.claude/worktrees/<name>` on a branch other than `main` or `master`. Never ask Pi to create its own worktree. Parallel tasks that edit code each get their own worktree; name each worktree's branch within 16 characters. `--model` must be in Pi's `enabledModels`, or pass `--tier high|medium|low`. Subagent mode is synchronous, not a pueue dispatch: keep `--no-session` there and never add `--session-id`.
 
 pi-dispatch starts every task's command with `GenAI/scripts/pi-view`. When the dispatch comes from a herdr pane, it opens a pane that streams the run's transcript beside Claude's own pane, and reports `working` and then `done` or `blocked` to herdr. Outside herdr it simply runs Pi. Either way it exits with Pi's exit code. The session-band mod still tracks the task, because its command keeps `pi --model` and `--session-id`. Every pane is named after its task (`pi#184 pi-panes-958d`), so panes can be told apart at a glance.
 
@@ -80,8 +80,6 @@ GenAI/scripts/pane-handoff --spec <path> --repo <path> --model <provider/id[:thi
 ```
 
 Model choice is the human's: Claude asks for provider, model, and effort at handoff time and passes the result through. No silent default, per `GenAI/claude/.claude/rules/model-routing.md`.
-
-Review still gates the diff. Pane mode does not bypass `agent-review`.
 
 ---
 

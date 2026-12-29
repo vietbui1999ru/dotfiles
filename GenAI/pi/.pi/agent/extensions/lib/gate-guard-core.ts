@@ -1,7 +1,7 @@
 // Pure logic for the gate guard extension, with no Pi import, so `bun test` can
 // load it outside a Pi session.
 //
-// A worker never runs the approval gates (GenAI/scripts/spec approve, GenAI/scripts/agent-review approve).
+// A worker never runs the approval gate (GenAI/scripts/spec approve).
 // Spec approval through harness.tools.spec.record_approval()
 // belongs to the root session after the critic accepts the spec (agent-harness
 // #106). Every Pi session is a worker, so Pi never calls it. An agent can skip a
@@ -23,14 +23,14 @@ export interface CallLike {
 
 const EDIT_TOOLS = new Set(["write", "edit"]);
 
-// Records the gates write: spec approvals and agent-review decisions.
-const STATE = [/\/\.local\/state\/ac-run(?:\/|$)/, /\/\.pi\/agent-review\/decisions(?:\/|$)/];
+// Records the gate writes: spec approvals.
+const STATE = [/\/\.local\/state\/ac-run(?:\/|$)/];
 
 // Files that hold the gates and the guards, in any checkout of dotfiles.
 const GUARDS = [
 	/\/\.claude\/settings(?:\.local)?\.json$/,
 	/\/\.claude\/hooks\//,
-	/\/dotfiles\/(?:.+\/)?scripts\/(?:agent-review|spec)$/,
+	/\/dotfiles\/(?:.+\/)?scripts\/spec$/,
 	/\/dotfiles\/(?:.+\/)?pi\/\.pi\/agent\/extensions\/(?:.+\/)?(?:secrets|gate)-guard[^/]*$/,
 	/\/dotfiles\/(?:.+\/)?codex-guardrails-plugin\/hooks\//,
 ];
@@ -39,8 +39,7 @@ const GUARDS = [
 // record_approval() call or import.
 const BASH = [
 	/\.local\/state\/ac-run\b/,
-	/\.pi\/agent-review\/decisions\b/,
-	/\b(?:agent-review|spec)\s+approve\b/,
+	/\bspec\s+approve\b/,
 	/\brecord_approval\s*\(/,
 	/\bimport\b[^\n;]*\brecord_approval\b/,
 ];

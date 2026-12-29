@@ -6,7 +6,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import * as W from "../herdr-app/.config/herdr-app/mods/workspaces/logic.js";
-import * as F from "../GenAI/herdr-app/.config/herdr-app/mods/pi-fleet/logic.js";
 import * as C from "../GenAI/herdr-app/.config/herdr-app/mods/pi-changes/logic.js";
 
 const FIXED = "2026-11-10T13:00:00+07:00";
@@ -62,15 +61,13 @@ test("argv is shell-quoted so the command can be re-run as written", () => {
 	assert.equal(W.shellLine(["x", ""]), "x ''");
 });
 
-test("the three copies of errorReport are identical, so no mod drifts", () => {
+test("the two copies of errorReport are identical, so no mod drifts", () => {
 	const copy = (mod) => {
 		const s = readFileSync(`${mod.startsWith("pi-") ? "GenAI/" : ""}herdr-app/.config/herdr-app/mods/${mod}/logic.js`, "utf8");
 		return s.slice(s.indexOf("// --------------------------------------------------------------- error reports"));
 	};
-	assert.equal(copy("pi-fleet"), copy("workspaces"));
 	assert.equal(copy("pi-changes"), copy("workspaces"));
 	assert.equal(C.REPORT_LIMIT, W.REPORT_LIMIT);
-	assert.equal(F.REPORT_LIMIT, W.REPORT_LIMIT);
 });
 
 test("reportFileName is <YYYYMMDD-HHMMSS>-<mod>-<action>.md with slugs", () => {

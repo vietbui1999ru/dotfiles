@@ -86,8 +86,7 @@ function makeMockPi(session: MockSession = { stale: false }): MockPi {
 				};
 			},
 			// Pi's bus dispatches synchronously and ignores handler return values.
-			// Recording every emission lets a test assert the settled handshake
-			// that agent-review waits on.
+			// Recording every emission lets a test assert the settled handshake.
 			emit(event, payload) {
 				assertLive(session);
 				pi.emitted.push({ event, payload });

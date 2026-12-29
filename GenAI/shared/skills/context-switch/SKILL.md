@@ -66,11 +66,10 @@ investigation; there is no automatic reclaim. CLI claims release when the child
 returns. Missing access requests go through normal approval for the specific
 checkpoint/canonical-rules path; do not broaden access to all worktrees.
 
-## Preserve review and return
+## Return
 
-Read pending reviews in <worktree>/.pi/agent-review/pending without approving or
-changing them. Keep existing Pi/pueue dispatch, review gates, commit-funnel and
-jj rules. Search explicit hidden roots using rg --hidden --no-ignore or fd -HI;
+Keep existing Pi/pueue dispatch, commit-funnel and jj rules. Search explicit
+hidden roots using rg --hidden --no-ignore or fd -HI;
 exclude credentials, .git objects, dependencies and unrelated transcripts.
 
 Save Codex's summary with `handoff --from codex --to cc --reason return

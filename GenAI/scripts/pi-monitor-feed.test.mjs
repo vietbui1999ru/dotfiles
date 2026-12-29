@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { countTools, modelOf, outcomeOf, reconcileReviews, sessionIdOf } from "./pi-monitor-feed.mjs";
+import { countTools, modelOf, outcomeOf, sessionIdOf } from "./pi-monitor-feed.mjs";
 
 const CLI = new URL("./pi-monitor-feed.mjs", import.meta.url).pathname;
 // Under a sentinel value, so a leak into the output is caught.
@@ -74,9 +74,8 @@ const Done = (result, start = "2026-11-09T10:00:00Z", end = "2026-11-09T10:01:00
 });
 const Running = (start = "2026-11-09T10:00:00Z") => ({ Running: { enqueued_at: start, start } });
 
-test("outcome: exit 3 on a failed task is review, not failed", () => {
+test("outcome: each pueue status maps to its outcome", () => {
 	assert.equal(outcomeOf(Done("Success")), "success");
-	assert.equal(outcomeOf(Done({ Failed: 3 })), "review");
 	assert.equal(outcomeOf(Done({ Failed: 1 })), "failed");
 	assert.equal(outcomeOf(Done("Killed")), "killed");
 	assert.equal(outcomeOf(Running()), "running");
@@ -178,97 +177,4 @@ test("outcome: Stashed and Locked are queued, not failed", () => {
 	assert.equal(outcomeOf("Stashed"), "queued");
 	assert.equal(outcomeOf({ Stashed: { enqueued_at: "2026-11-09T10:00:00Z" } }), "queued");
 	assert.equal(outcomeOf({ Locked: { enqueued_at: "2026-11-09T10:00:00Z" } }), "queued");
-});
-
-// A pending record file as Pi writes it, for one repo.
-const pendingJson = (runId, { session, startedAt = "2026-11-09T10:00:00Z" } = {}) =>
-	JSON.stringify({ runId, session, startedAt, files: [{ file: "a.ts" }] });
-
-// A repo with a .pi/agent-review/pending folder holding the given records (name -> json).
-function fakeRepo(records) {
-	const repo = mkdtempSync(join(tmpdir(), "pmf-repo-"));
-	const dir = join(repo, ".pi", "agent-review", "pending");
-	mkdirSync(dir, { recursive: true });
-	for (const [name, json] of Object.entries(records)) writeFileSync(join(dir, name), json);
-	return repo;
-}
-
-test("exit 3 with no pending record is reviewed and not counted as needing review", () => {
-	const repo = fakeRepo({});
-	const json = JSON.stringify({
-		tasks: { 20: pueueRow(20, `pi-view --session-id pueue-r-20 -p x`, Done({ Failed: 3 }), { path: repo }) },
-	});
-	const feed = JSON.parse(run([], { bin: fakePueue(json).bin, home: mkdtempSync(join(tmpdir(), "pmf-h-")) }));
-	assert.equal(feed.tasks[0].outcome, "reviewed");
-	assert.equal(feed.summary.review, 0);
-});
-
-test("on a path with a record, the newest exit-3 task is review and older ones are reviewed", () => {
-	const repo = fakeRepo({ "r.json": pendingJson("run-1") });
-	const json = JSON.stringify({
-		tasks: {
-			30: pueueRow(30, `pi-view --session-id pueue-old-30 -p x`, Done({ Failed: 3 }), { path: repo }),
-			31: pueueRow(31, `pi-view --session-id pueue-new-31 -p x`, Done({ Failed: 3 }), { path: repo }),
-		},
-	});
-	const feed = JSON.parse(run([], { bin: fakePueue(json).bin, home: mkdtempSync(join(tmpdir(), "pmf-h-")) }));
-	const byId = Object.fromEntries(feed.tasks.map((t) => [t.id, t]));
-	assert.equal(byId[31].outcome, "review");
-	assert.equal(byId[30].outcome, "reviewed");
-	assert.equal(feed.summary.review, 1);
-});
-
-test("a running task whose session wrote a pending record is review", () => {
-	const repo = fakeRepo({ "r.json": pendingJson("run-2", { session: "pueue-live-40" }) });
-	const json = JSON.stringify({
-		tasks: { 40: pueueRow(40, `pi-view --session-id pueue-live-40 -p x`, Running(), { path: repo }) },
-	});
-	const feed = JSON.parse(run([], { bin: fakePueue(json).bin, home: mkdtempSync(join(tmpdir(), "pmf-h-")) }));
-	assert.equal(feed.tasks[0].outcome, "review");
-});
-
-test("a missing pending folder is no record, not an error", () => {
-	const json = JSON.stringify({
-		tasks: { 50: pueueRow(50, `pi-view --session-id pueue-m-50 -p x`, Done({ Failed: 3 }), { path: "/tmp/pmf-no-such-repo" }) },
-	});
-	const feed = JSON.parse(run([], { bin: fakePueue(json).bin, home: mkdtempSync(join(tmpdir(), "pmf-h-")) }));
-	assert.equal(feed.tasks[0].outcome, "reviewed");
-	assert.equal(feed.unavailable, undefined);
-});
-
-// reconcileReviews carries the waiting record's run id onto the task, so the monitor can open
-// that run's changes. A task that is no longer waiting carries none.
-test("a review task that still waits carries its record's runId", () => {
-	const tasks = [{ id: 7, path: "/repo", outcome: "review", session: "s7" }];
-	const records = new Map([["/repo", [{ runId: "11111111-2222-4333-8444-555555555555", startedAt: 1 }]]]);
-	const [task] = reconcileReviews(tasks, records);
-	assert.equal(task.outcome, "review");
-	assert.equal(task.reviewRunId, "11111111-2222-4333-8444-555555555555");
-});
-
-test("a running task that wrote its record carries that record's runId", () => {
-	const tasks = [{ id: 8, path: "/repo", outcome: "running", session: "pueue-live-8" }];
-	const records = new Map([["/repo", [{ runId: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee", session: "pueue-live-8" }]]]);
-	const [task] = reconcileReviews(tasks, records);
-	assert.equal(task.outcome, "review");
-	assert.equal(task.reviewRunId, "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee");
-});
-
-test("a review task whose record is gone is reviewed, with no runId", () => {
-	const tasks = [{ id: 9, path: "/repo", outcome: "review", session: "s9" }];
-	const [task] = reconcileReviews(tasks, new Map());
-	assert.equal(task.outcome, "reviewed");
-	assert.equal(task.reviewRunId, undefined);
-});
-
-test("an older review task on the same path is reviewed, with no runId", () => {
-	const tasks = [
-		{ id: 12, path: "/repo", outcome: "review", session: "s12" },
-		{ id: 11, path: "/repo", outcome: "review", session: "s11" },
-	];
-	const records = new Map([["/repo", [{ runId: "11111111-2222-4333-8444-555555555555", startedAt: 1 }]]]);
-	const [newest, older] = reconcileReviews(tasks, records);
-	assert.equal(newest.reviewRunId, "11111111-2222-4333-8444-555555555555");
-	assert.equal(older.outcome, "reviewed");
-	assert.equal(older.reviewRunId, undefined);
 });

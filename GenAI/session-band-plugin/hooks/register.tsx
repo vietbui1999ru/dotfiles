@@ -17,15 +17,8 @@ import { loadSessionBlocks, pendingCount } from './safety-blocks'
 import { onSessionStart as lifecycleSessionStart, register as registerLifecycle } from './lifecycle.tsx'
 import { register as registerGates } from './gates.tsx'
 import { captureSpecSession, onSpecReadySessionStart } from './spec-ready.tsx'
-import { register as registerReviewPane, startReviewAnswers } from './review-pane.tsx'
-import { setTurn } from './review-land'
-import { register as registerReviewTouch } from './review-touch'
-import { deliverOwn, startDelivery } from './review-deliver'
-import { register as registerReviewReply, registerTool as registerReviewReplyTool } from './review-reply'
-import { ensureSessionBase } from './review-touch'
 import { summarize, type TrackedTask } from './handoff'
 import type { PiProgress } from './pisession'
-import { parsePending, pendingRecordFor, reviewState, type ReviewState } from './review'
 import { shortDir, shortModel, whole } from './format'
 import { toSnapshot, type GitFacts } from './git'
 import { toRepoInfo, type RepoInfo } from './repo'
@@ -94,44 +87,6 @@ const settingStyle = async ($: EngineInterface): Promise<string | null> => {
 
 const styleForBand = (style: string | null) => (style === 'default' ? null : style)
 
-async function reviewRoot($: EngineInterface, cwd: string): Promise<string> {
-  const result = await $.process.run(['git', '-C', cwd, 'rev-parse', '--show-toplevel']).catch(() => undefined)
-  return result?.exitCode === 0 && result.stdout.trim() ? result.stdout.trim() : cwd
-}
-
-async function reviewStates($: EngineInterface, tasks: readonly TrackedTask[]): Promise<Record<number, ReviewState>> {
-  const remembered = new Map<number, string>()
-  const values = await Promise.all(tasks.map(async task => {
-    const root = `${await reviewRoot($, task.cwd)}/.pi/agent-review`
-    const pendingFiles = await $.fs.list(`${root}/pending`).catch(() => [])
-    const pending = [] as NonNullable<ReturnType<typeof parsePending>>[]
-    for (const file of pendingFiles) {
-      if (file.kind !== 'file') continue
-      const match = file.name.match(/^(.+)\.(json|processing)$/)
-      if (!match) continue
-      const runId = match[1]!
-      const parsed = parsePending(await $.fs.read(`${root}/pending/${file.name}`).catch(() => ''))
-      if (parsed && parsed.runId === runId) pending.push(parsed)
-      else if (match[2] === 'processing') pending.push({ runId, files: [] })
-    }
-    const current = pendingRecordFor(task, pending)
-    const runId = task.runId ?? current?.runId
-    if (!task.runId && runId) remembered.set(task.id, runId)
-    let decision: unknown
-    if (runId) {
-      try { decision = JSON.parse(await $.fs.read(`${root}/decisions/${runId}.json`)) } catch { /* absent or malformed decision is opaque */ }
-    }
-    return [task.id, reviewState(current, decision)] as const
-  }))
-  if (remembered.size > 0) {
-    await update($, handoff, state => ({
-      ...state,
-      tasks: state.tasks.map(task => remembered.has(task.id) ? { ...task, runId: remembered.get(task.id) } : task),
-    }))
-  }
-  return Object.fromEntries(values)
-}
-
 // Every HEARTBEAT_INTERVAL_MS: write the liveness file (.alive: this process is alive, read by the pueue lifecycle
 // and the worktrees pane), bump the tick so a band on screen redraws and refreshes its .drawn file, and re-read
 // usage and git so the band does not depend on Bash calls or turn ends to stay current.
@@ -177,11 +132,7 @@ export const register: Register = on => {
   registerSafetyBlocks(on)
   registerLifecycle(on)
   registerGates(on)
-  registerReviewPane(on)
   registerSendIt(on)
-  registerReviewReply(on)
-  // Last, so its Bash snapshot runs only for a call the guards above let through.
-  registerReviewTouch(on)
 
   // The settings fallback only matters before the first prompt.compose names the style.
   let hasComposed = false
@@ -199,8 +150,7 @@ export const register: Register = on => {
     await $.command.register({ name: 'worktrees', description: 'Open the worktrees and branches pane' })
     await $.command.register({ name: 'draft-prs', description: 'Open the draft PRs pane: open drafts, ready PRs and merges from the last 7 days' })
     await $.command.register({ name: BLOCKS_PANE.command, description: "Open the blocks pane: this session's bash-safety blocks, o marks ok, f marks false-positive" })
-    await $.command.register({ name: 'gates', description: 'Open spec approvals and pending Pi reviews across worktrees' })
-    await $.command.register({ name: 'diff-review', description: 'Review the worktree: one tab per unapproved file, with comments, questions and proposed patches' })
+    await $.command.register({ name: 'gates', description: 'Open spec approvals across worktrees' })
     await $.command.register({ name: 'send-it', description: 'Turn send-it mode on or off for this repo, or show its state', argumentHint: 'on|off|status' })
     const current = await $.session.usage()
     await Promise.all([
@@ -209,14 +159,6 @@ export const register: Register = on => {
     ])
     await lifecycleSessionStart($).catch(() => undefined)
     onSpecReadySessionStart($)
-    // The review base is the snapshot at the session's start, so a failure here never costs the start.
-    await ensureSessionBase($, await $.session.id().catch(() => ''), await $.session.cwd().catch(() => '')).catch(() => undefined)
-    // One 60-second tick for the review queue: no-reply timeouts, and a retry for a queued Pi batch.
-    startDelivery($)
-    // Answers and agreed patches are noticed while the review pane is open; closed, the tick is a no-op.
-    startReviewAnswers($)
-    // The tool an agent answers a review batch with; a failure here costs only that tool.
-    await registerReviewReplyTool($).catch(() => undefined)
 
     return next(e)
   })
@@ -227,26 +169,11 @@ export const register: Register = on => {
     return next(e)
   })
 
-  // The review pane lands and commits patches only between turns; turn.start/turn.complete are
-  // the one pair that records this session's own turn in review-land's atom.
-  on('turn.start', async ($, e, next) => {
-    if (e.agentId === undefined) await setTurn($, true).catch(() => undefined)
-    return next(e)
-  })
-
   on('turn.complete', async ($, e, next) => {
-    if (e.agentId === undefined) await setTurn($, false).catch(() => undefined)
     await refreshGit($)
-    // Notes never interrupt a running turn: the main loop's end is when this session's batches go in.
-    let notesSent = false
-    if (e.agentId === undefined) {
-      const [worktree, sessionId] = await Promise.all([$.session.cwd().catch(() => ''), $.session.id().catch(() => '')])
-      if (worktree !== '' && sessionId !== '') notesSent = await deliverOwn($, worktree, sessionId).catch(() => false)
-    }
-
     const result = await next(e)
-    // Last, once the engine has ended the turn. Notes just delivered get their turn first; the threshold fires again after it.
-    if (!notesSent) await endOfTurn($, e)
+    // Last, once the engine has ended the turn.
+    await endOfTurn($, e)
     return result
   })
 
@@ -331,7 +258,6 @@ export const register: Register = on => {
       read($, progress),
       $.clock.now(),
     ])
-    const currentReview = await reviewStates($, currentHandoff.tasks)
     // Mistake alerts are written by the PostToolUseFailure hook; the band shows only this session's open ones.
     const sessionId = await $.session.id().catch(() => '')
     await markDrawn($, sessionId, nowMs).catch(() => undefined)
@@ -348,7 +274,7 @@ export const register: Register = on => {
       usage: currentUsage,
       git: currentGit,
       style,
-      handoff: currentHandoff.available ? summarize(currentHandoff.tasks, currentProgress, currentReview, nowMs) ?? undefined : undefined,
+      handoff: currentHandoff.available ? summarize(currentHandoff.tasks, currentProgress, nowMs) ?? undefined : undefined,
       piQueue: currentHandoff.queue,
       width: e.props.bodyColumns,
       onPi: () => { void $.ui.open({ id: 'pi-handoff', title: 'Pi hand-off', focus: true }) },

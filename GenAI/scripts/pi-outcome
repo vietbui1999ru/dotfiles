@@ -5,11 +5,11 @@
  *   pi-outcome <task-id> [--json] [--check]
  *
  * Gathers pueue's state, the run's saved check record, its worktree's HEAD and
- * uncommitted diff, the pending review, herdr's agent status and its session
- * log's silence, then asks `deriveOutcome` — the same function the Monitor uses,
+ * uncommitted diff, herdr's agent status and its session log's silence, then
+ * asks `deriveOutcome` — the same function the Monitor uses,
  * so the two cannot disagree.
  *
- * `--json` prints `{id, outcome, round, tone, reviewWaiting}` instead of a line.
+ * `--json` prints `{id, outcome, round, tone}` instead of a line.
  * `--check` runs `scripts/pi-checks` for the run first, without steering.
  *
  * Exit 0 when the run is found, 2 for an unknown task id.
@@ -22,7 +22,6 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { deriveOutcome, diffHash, STUCK_MS, type OutcomeInputs } from "../session-band-plugin/hooks/outcome.ts";
 import { parsePiCommand, parseStatus } from "../session-band-plugin/hooks/pueue.ts";
-import { parsePending, pendingRecordFor, runningPendingFor } from "../session-band-plugin/hooks/review.ts";
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 /** spawnSync's 1 MB default is smaller than pueue's status and than a large diff. */
@@ -75,27 +74,6 @@ const newestLogMs = (home, sessionId) => {
 	return newest;
 };
 
-const reviewPending = (root, task, sessionId) => {
-	const dir = join(root, ".pi", "agent-review", "pending");
-	let names;
-	try {
-		names = readdirSync(dir);
-	} catch {
-		return false;
-	}
-	const records = names.filter((name) => name.endsWith(".json")).flatMap((name) => {
-		try {
-			const record = parsePending(readFileSync(join(dir, name), "utf8"));
-			return record ? [record] : [];
-		} catch {
-			return [];
-		}
-	});
-	// A --tui run stays Running while its review waits, so it is found by its Pi session, as the Monitor does.
-	if (task.state === "Running") return runningPendingFor({ sessionId }, records) !== undefined;
-	return pendingRecordFor({ task: { state: task.state } }, records) !== undefined;
-};
-
 const agentStatus = (runDir, sessionId) => {
 	let pane;
 	try {
@@ -126,10 +104,8 @@ const agentStatus = (runDir, sessionId) => {
 const inputsFor = (task, sessionId, nowMs) => {
 	const state = process.env.PI_CHECKS_STATE || join(homedir(), ".local", "state", "pi-checks");
 	const runDir = process.env.PI_VIEW_RUN_DIR || join(process.env.TMPDIR || "/tmp", "pi-view");
-	const inputs: Omit<OutcomeInputs, "pueue"> = { reviewPending: false };
+	const inputs: Omit<OutcomeInputs, "pueue"> = {};
 	if (!task.cwd) return inputs;
-	const root = (git(task.cwd, ["rev-parse", "--show-toplevel"]) ?? task.cwd).trim();
-	inputs.reviewPending = reviewPending(root, task, sessionId);
 	const newest = sessionId ? newestLogMs(homedir(), sessionId) : undefined;
 	if (newest !== undefined) inputs.logAgeMs = Math.max(0, nowMs - newest);
 	const check = checkRecord(state, sessionId);
@@ -179,11 +155,10 @@ const main = (argv) => {
 			outcome: derived.outcome,
 			...(derived.round !== undefined ? { round: derived.round } : {}),
 			tone: derived.tone,
-			reviewWaiting: derived.reviewWaiting,
 		})}\n`);
 		return 0;
 	}
-	process.stdout.write(`pi#${task.id} ${derived.outcome}${derived.round === undefined ? "" : ` ${derived.round}/3`}${derived.reviewWaiting ? " · review waiting" : ""}\n`);
+	process.stdout.write(`pi#${task.id} ${derived.outcome}${derived.round === undefined ? "" : ` ${derived.round}/3`}\n`);
 	return 0;
 };
 

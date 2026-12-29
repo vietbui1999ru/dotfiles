@@ -455,12 +455,9 @@ else
 fi
 
 # A reported `idle` is what herdr's sidebar shows as done; `done` is not a reportable state.
-# Exit 3 is the review gate asking for a person, not a crash, so it reads idle too.
 if [[ -n $pane ]]; then
   if (( rc == 0 )); then
     report_state "$pane" idle 'exit 0' 2
-  elif (( rc == 3 )); then
-    report_state "$pane" idle 'review waiting' 2
   else
     report_state "$pane" blocked "exit ${rc}" 2
   fi

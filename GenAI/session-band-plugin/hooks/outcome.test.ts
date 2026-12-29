@@ -8,10 +8,10 @@ const record = (over: Partial<CheckRecord> = {}): CheckRecord => ({
   phase: 'done', commit: HEAD.commit, diffHash: HEAD.diffHash, specStatus: 'approved', passed: true, round: 0, steered: false, ...over,
 })
 
-const inputs = (over: Partial<OutcomeInputs> = {}): OutcomeInputs => ({ pueue: { state: 'Running' }, reviewPending: false, head: HEAD, ...over })
+const inputs = (over: Partial<OutcomeInputs> = {}): OutcomeInputs => ({ pueue: { state: 'Running' }, head: HEAD, ...over })
 
-const seen = (outcome: Outcome, tone: 'green' | 'red' | 'yellow' | 'muted', extra: { round?: number; reviewWaiting?: boolean } = {}) =>
-  ({ outcome, tone, reviewWaiting: false, ...extra })
+const seen = (outcome: Outcome, tone: 'green' | 'red' | 'yellow' | 'muted', extra: { round?: number } = {}) =>
+  ({ outcome, tone, ...extra })
 
 test('queued', () => {
   expect(deriveOutcome(inputs({ pueue: { state: 'Queued' } }))).toEqual(seen('queued', 'muted'))
@@ -22,19 +22,8 @@ test('killed', () => {
   expect(deriveOutcome(inputs({ pueue: { state: 'Killed' } }))).toEqual(seen('killed', 'muted'))
 })
 
-test('failed on exit 2', () => {
-  // A pending review never rescues a real crash; only the review-waiting codes do.
-  expect(deriveOutcome(inputs({ pueue: { state: 'Failed', exit: 2 }, reviewPending: true }))).toEqual(seen('failed', 'red', { reviewWaiting: true }))
-})
-
-test('review-waiting exit 3 is not failed', () => {
-  expect(deriveOutcome(inputs({ pueue: { state: 'Failed', exit: 3 }, reviewPending: true }))).toEqual(seen('finished', 'muted', { reviewWaiting: true }))
-})
-
-test('legacy exit 1 with pending review is not failed', () => {
-  expect(deriveOutcome(inputs({ pueue: { state: 'Failed', exit: 1 }, reviewPending: true }))).toEqual(seen('finished', 'muted', { reviewWaiting: true }))
-  // Without the pending record, exit 1 is a crash like any other.
-  expect(deriveOutcome(inputs({ pueue: { state: 'Failed', exit: 1 }, reviewPending: false }))).toEqual(seen('failed', 'red'))
+test('failed on any exit code', () => {
+  for (const exit of [1, 2, 3]) expect(deriveOutcome(inputs({ pueue: { state: 'Failed', exit } }))).toEqual(seen('failed', 'red'))
 })
 
 test('checking', () => {

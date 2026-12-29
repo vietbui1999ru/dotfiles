@@ -10,12 +10,11 @@ const call = (toolName: string, input: Record<string, unknown>) => gateBlocked({
 
 test("refuses approve calls and bash that names approval records", () => {
 	for (const command of [
-		"~/dotfiles/GenAI/scripts/agent-review approve abc123",
-		"python3 GenAI/scripts/agent-review approve abc",
+		"~/dotfiles/GenAI/scripts/spec approve SPEC.md",
+		"python3 GenAI/scripts/spec approve SPEC.md",
 		'bash -c "GenAI/scripts/spec approve SPEC.md"',
 		"$HOME/dotfiles/GenAI/scripts/spec  approve SPEC.md",
 		"echo '{}' > ~/.local/state/ac-run/x.json",
-		"cp d.json .pi/agent-review/decisions/run.json",
 	]) assert.equal(call("bash", { command }), true, command);
 });
 
@@ -38,16 +37,15 @@ test("a bare record_approval mention stays open for search and tests", () => {
 });
 
 test("leaves other gate subcommands and plain work alone", () => {
-	for (const command of ["GenAI/scripts/agent-review list", "GenAI/scripts/spec status SPEC.md", "GenAI/scripts/spec check SPEC.md", "rg approved docs"])
+	for (const command of ["GenAI/scripts/spec status SPEC.md", "GenAI/scripts/spec check SPEC.md", "rg approved docs"])
 		assert.equal(call("bash", { command }), false, command);
 });
 
 test("refuses writes and edits to approval records and guard files", () => {
 	for (const path of [
 		"~/.local/state/ac-run/abc.json",
-		".pi/agent-review/decisions/run.json",
 		"/home/tester/dotfiles/GenAI/scripts/spec",
-		"/home/tester/dotfiles/.claude/worktrees/wt/scripts/agent-review",
+		"/home/tester/dotfiles/.claude/worktrees/wt/scripts/spec",
 		"GenAI/claude/.claude/settings.json",
 		"GenAI/claude/.claude/hooks/enforce-bash-safety.sh",
 		"GenAI/pi/.pi/agent/extensions/secrets-guard.ts",
@@ -63,5 +61,5 @@ test("reads and unrelated files stay open", () => {
 	assert.equal(call("read", { path: "GenAI/scripts/spec" }), false);
 	assert.equal(call("edit", { path: "scripts/spec-helper.md" }), false);
 	assert.equal(call("write", { path: "/home/tester/other/scripts/spec" }), false);
-	assert.equal(call("edit", { path: "GenAI/docs/workflows/agent-review.md" }), false);
+	assert.equal(call("edit", { path: "GenAI/docs/workflows/stacked-prs.md" }), false);
 });

@@ -252,10 +252,6 @@ class PiQueue(unittest.TestCase):
                 ["task=3", "worktree=/wt", "branch=feat/x", "brief=/wt/brief.md"],
                 ["wait-outcome", "review", "push-pr"],
             ),
-            "review-decided": (
-                ["worktree=/wt", "run=run-1", "session=s1", "message=/tmp/message.txt"],
-                ["wait-review", "send"],
-            ),
             "checks-exhausted": (
                 ["task=3"],
                 ["wait-checks", "notify"],
@@ -302,7 +298,6 @@ class PiQueue(unittest.TestCase):
         self.add("pr-merge", "session=s1", "pr=7", "repo=/repo")
         self.add("spec-approved", "session=s1", "spec=SPEC.md", "worktree=/wt", "brief=/wt/brief.md")
         self.add("pi-run-done", "session=s1", "task=3", "worktree=/wt", "branch=feat/x", "brief=/wt/brief.md")
-        self.add("review-decided", "session=s1", "worktree=/wt", "run=r1", "message=/tmp/m.txt")
         self.add("checks-exhausted", "session=s1", "task=3")
         files = self.step_files()
         self.assertTrue(files)
@@ -331,8 +326,6 @@ class PiQueue(unittest.TestCase):
         self.assertTrue(any(str(self.bin / "gh") in command for command in push["cmd"]), push)
         notify = files["q:s1:checks-exhausted:notify"]
         self.assertTrue(any(str(self.bin / "herdr") in command for command in notify["cmd"]), notify)
-        send = files["q:s1:review-decided:send"]
-        self.assertTrue(any(str(self.bin / "herdr") in command for command in send["cmd"]), send)
 
     # --- AC-8 --------------------------------------------------------------
 

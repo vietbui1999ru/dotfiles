@@ -39,18 +39,16 @@ test("firstLine skips blank lines and trims", () => {
 	assert.equal(firstLine(""), "");
 });
 
-test("clearableIds keeps success, reviewed and killed; not review, failed or unfinished", () => {
+test("clearableIds keeps success and killed; not failed or unfinished", () => {
 	const tasks = [
 		{ id: 1, outcome: "success" },
-		{ id: 2, outcome: "reviewed" },
 		{ id: 3, outcome: "killed" },
-		{ id: 4, outcome: "review" },
 		{ id: 5, outcome: "failed" },
 		{ id: 6, outcome: "running" },
 		{ id: 7, outcome: "queued" },
 		{ id: 8, outcome: "paused" },
 	];
-	assert.deepEqual(clearableIds(tasks), [1, 2, 3]);
+	assert.deepEqual(clearableIds(tasks), [1, 3]);
 	assert.deepEqual(clearableIds([]), []);
 	assert.deepEqual(clearableIds(undefined), []);
 });

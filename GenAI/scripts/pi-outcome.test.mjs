@@ -54,11 +54,6 @@ function sandbox(taskId = 7) {
 		currentDiffHash,
 		pueueStatus,
 		record: (value) => writeFileSync(join(state, "pueue-x.json"), `${JSON.stringify(value)}\n`),
-		pending: (value = { runId: "run-1", files: [{ file: "a.txt" }] }) => {
-			const path = join(worktree, ".pi", "agent-review", "pending");
-			mkdirSync(path, { recursive: true });
-			writeFileSync(join(path, "run-1.json"), `${JSON.stringify(value)}\n`);
-		},
 		run: (args = [], env = {}) => spawnSync(CLI, [String(taskId), ...args], {
 			encoding: "utf8",
 			env: {
@@ -84,13 +79,12 @@ test("prints checks passed for a passing record", () => {
 	assert.equal(run.stdout, "pi#7 checks passed\n");
 });
 
-test("--json carries round and reviewWaiting", () => {
+test("--json carries round and tone", () => {
 	const box = sandbox();
 	box.record({ phase: "done", commit: box.head, diffHash: box.currentDiffHash(), specStatus: "approved", passed: false, round: 2, steered: true });
-	box.pending();
 	const run = box.run(["--json"]);
 	assert.equal(run.status, 0);
-	assert.deepEqual(JSON.parse(run.stdout), { id: 7, outcome: "fixing", round: 2, tone: "yellow", reviewWaiting: true });
+	assert.deepEqual(JSON.parse(run.stdout), { id: 7, outcome: "fixing", round: 2, tone: "yellow" });
 });
 
 test("reads a pueue status larger than 1 MB", () => {
@@ -113,18 +107,6 @@ test("a failing pueue never echoes its output", () => {
 	assert.equal(run.status, 1);
 	assert.match(run.stderr, /pi-outcome: could not read pueue status/);
 	assert.doesNotMatch(run.stderr, /SECRET-TOKEN/);
-});
-
-test("a running --tui run shows its own pending review", () => {
-	// A --tui run stays Running in pueue while its review waits; its record names its Pi session.
-	const box = sandbox();
-	box.record({ phase: "done", commit: box.head, diffHash: box.currentDiffHash(), specStatus: "approved", passed: true, round: 0, steered: false });
-	box.pending({ runId: "run-1", session: "pueue-x", files: [{ file: "a.txt" }] });
-	const status = JSON.parse(box.pueueStatus());
-	status.tasks["7"].status = { Running: { enqueued_at: "2026-10-29T00:00:00Z", start: "2026-10-29T00:00:01Z" } };
-	const run = box.run(["--json"], { STUB_PUEUE_JSON: JSON.stringify(status) });
-	assert.equal(run.status, 0, run.stderr);
-	assert.equal(JSON.parse(run.stdout).reviewWaiting, true);
 });
 
 test("unknown task exits 2", () => {

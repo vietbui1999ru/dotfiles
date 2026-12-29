@@ -65,9 +65,6 @@ class AgentProject(unittest.TestCase):
         exclude.write_text("/keep-existing/\n")
         task = self.wt / "docs/project/tasks/alpha.md"
         task.write_text("# Alpha\n")
-        pending = self.wt / ".pi/agent-review/pending"
-        pending.mkdir(parents=True)
-        (pending / "review-1.json").write_text('{"id":"review-1"}')
         index = self.session_index()
         index.parent.mkdir(parents=True)
         index.write_text('{"sessions": []}')
@@ -78,7 +75,6 @@ class AgentProject(unittest.TestCase):
         body = views[0].read_text()
         self.assertIn("Observed at:", body)
         self.assertIn("alpha.md", body)
-        self.assertIn("review-1.json", body)
         self.assertIn("age 0s", body)
         self.assertIn("file://", body)
         self.assertIn("feat/example", body)
@@ -87,20 +83,17 @@ class AgentProject(unittest.TestCase):
         self.assertIn("/keep-existing/", exclude_text)
         self.assertIn("/.agents/project-view/", exclude_text)
 
-    def test_view_two_worktrees_share_main_storage_but_keep_reviews_local(self):
+    def test_view_two_worktrees_share_main_storage_but_keep_views_separate(self):
         second = self.base / "second"
         self.git(self.main, "worktree", "add", "-qb", "feat/second", str(second))
-        for worktree, run_id in ((self.wt, "one"), (second, "two")):
-            pending = worktree / ".pi/agent-review/pending"
-            pending.mkdir(parents=True)
-            (pending / f"{run_id}.json").write_text("{}")
+        for worktree in (self.wt, second):
             result = self.cli("view", worktree, "--task", "alpha")
             self.assertEqual(result.returncode, 0, result.stderr)
         views = list((self.main / ".agents/project-view").glob("*/current.md"))
         self.assertEqual(len(views), 2)
         contents = [path.read_text() for path in views]
-        self.assertTrue(any("one.json" in text and "two.json" not in text for text in contents))
-        self.assertTrue(any("two.json" in text and "one.json" not in text for text in contents))
+        self.assertTrue(any("feat/example" in text and "feat/second" not in text for text in contents))
+        self.assertTrue(any("feat/second" in text and "feat/example" not in text for text in contents))
 
     def test_view_marks_missing_sources_unknown(self):
         result = self.cli("view", self.wt, "--task", "alpha")
@@ -108,7 +101,7 @@ class AgentProject(unittest.TestCase):
         body = next((self.main / ".agents/project-view").glob("*/current.md")).read_text()
         self.assertIn("missing", body.lower())
 
-    def test_view_filters_legacy_index_and_reports_pending_missing(self):
+    def test_view_filters_legacy_index(self):
         index = self.session_index()
         index.parent.mkdir(parents=True)
         index.write_text(json.dumps({"sessions": [
@@ -125,16 +118,15 @@ class AgentProject(unittest.TestCase):
         self.assertIn("stale", body)
         self.assertIn("1 matching session(s)", body)
         self.assertIn("legacy/unknown", body)
-        self.assertIn("Local pending reviews: missing", body)
 
     def test_view_reads_only_pi_outcome_fields_through_seam(self):
         stub = self.base / "pi-outcome"
-        stub.write_text('#!/usr/bin/env python3\nimport json,sys\nprint(json.dumps({"id": 7, "outcome": "fixing", "reviewWaiting": True, "command": "secret"}))\n')
+        stub.write_text('#!/usr/bin/env python3\nimport json,sys\nprint(json.dumps({"id": 7, "outcome": "fixing", "command": "secret"}))\n')
         stub.chmod(0o755)
         result = self.cli("view", self.wt, "--task", "alpha", "--pi-task", "7", env={"AGENT_PROJECT_PI_OUTCOME": str(stub)})
         self.assertEqual(result.returncode, 0, result.stderr)
         body = next((self.main / ".agents/project-view").glob("*/current.md")).read_text()
-        self.assertIn("Pi task 7: fixing; review waiting=true", body)
+        self.assertIn("Pi task 7: fixing", body)
         self.assertNotIn("secret", body)
 
     def test_view_reports_invalid_pi_outcome_as_unknown(self):

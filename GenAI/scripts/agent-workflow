@@ -32,7 +32,6 @@ IGNORE_LINES = [
     ".agents/events.jsonl",
     ".diffviewer/",
     ".pi/",
-    ".pi/agent-review/",
     ".agent-workflow.local.json",
     ".obsidian/",
 ]
@@ -187,8 +186,7 @@ def attach(args: argparse.Namespace) -> None:
         print("- DiffViewer disabled by config")
 
     (root / ".pi" / "status").mkdir(parents=True, exist_ok=True)
-    (root / ".pi" / "diff-review").mkdir(parents=True, exist_ok=True)
-    print("✓ Pi runtime directory attached (status/, diff-review/)")
+    print("✓ Pi runtime directory attached (status/)")
 
     ensure_ignores(root)
 

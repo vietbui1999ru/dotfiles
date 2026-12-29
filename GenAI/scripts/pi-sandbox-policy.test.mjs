@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
 const POLICY = join(dirname(fileURLToPath(import.meta.url)), "pi-sandbox-policy");
-const DENY_WRITE = ["~/.local/state/ac-run", "~/repos/Obsidian/Focus.md", "**/.pi/agent-review/decisions", "/abs/dir/**"];
+const DENY_WRITE = ["~/.local/state/ac-run", "~/repos/Obsidian/Focus.md", "**/.pi/locked", "/abs/dir/**"];
 
 function run(settings) {
 	const dir = mkdtempSync(join(tmpdir(), "pi-policy-"));
@@ -26,7 +26,7 @@ test("every denyWrite entry appears in the generated profile", () => {
 	const out = result.stdout;
 	assert.match(out, /\(subpath "\/home\/u\/\.local\/state\/ac-run"\)/);
 	assert.match(out, /\(subpath "\/home\/u\/repos\/Obsidian\/Focus\.md"\)/);
-	assert.ok(out.includes('(regex #"^.*/\\.pi/agent-review/decisions(/.*)?$")'), out);
+	assert.ok(out.includes('(regex #"^.*/\\.pi/locked(/.*)?$")'), out);
 	assert.match(out, /\(subpath "\/abs\/dir"\)/);
 	assert.match(out, /\(deny file-read\*\n {2}\(subpath "\/home\/u\/secrets"\)\)/);
 });
