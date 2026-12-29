@@ -46,11 +46,10 @@ These mix AI lines with system config, or sit in a package that stays whole:
 
 - `zsh/.zshrc`: the ai-gateway block and the lines that source the two files above
 - `nvim/`: `agent_review.lua`, `agent_review_dashboard.lua`, `agent_workflow.lua`, and the `commandr-board`, `evidence` and `pi-status` plugins
-- `sketchybar/`: the agents and Claude usage items, `rc_profiles`
 - `herdr/.config/herdr/config.toml`, and in `herdr-app/`: `keys.json`, `keymaps.desc.json`, `layouts/herdr.json` and the `leader` and `workspaces` mods
-- `omniwm/`, `aerospace/` and `jj/`: single rules and comments
+- `omniwm/` and `jj/`: single rules and comments
 - `ansible/`: the `agents` role, `agent_linux` variables, inventory and Molecule checks
-- `scripts/hooks/post-commit` and `reference-transaction`, `scripts/herdr-sketchybar-*`, `scripts/tests/linux-check.sh` and `scripts/tests/test_agent_ref_guard.py`
+- `scripts/hooks/post-commit` and `reference-transaction`, `scripts/tests/linux-check.sh` and `scripts/tests/test_agent_ref_guard.py`
 - `docs/workflows/`: `secrets.md`, `multi-machine.md`, `linux-box.md`, `linux-check.md`, `herdr-paseo-mesh.md`
 - `PLAN.md` (focus slots) and `stop-count` (a git link with no `.gitmodules` entry)
 
