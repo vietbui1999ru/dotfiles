@@ -350,13 +350,19 @@ async function checkRecord($: EngineInterface, home: string, sessionId: string |
   } catch { return undefined }
 }
 
-/** HEAD and a hash of the uncommitted diff: the two facts that make a saved result current. */
-async function headOf($: EngineInterface, cwd: string): Promise<{ commit: string; diffHash: string } | undefined> {
+/**
+ * HEAD and a hash of the uncommitted diff: the two facts that make a saved result current. Pi controls
+ * the worktree's git config, so the diff runs under its sandbox, as `scripts/pi-checks` runs it, and only
+ * for a done record at this commit; any other record is decided by the commit alone.
+ */
+async function headOf($: EngineInterface, cwd: string, home: string, check: CheckRecord): Promise<{ commit: string; diffHash: string } | undefined> {
   const commit = await $.process.run(['git', 'rev-parse', 'HEAD'], { cwd }).catch(() => undefined)
   if (!commit || commit.exitCode !== 0) return undefined
-  const diff = await $.process.run(['git', 'diff', 'HEAD'], { cwd }).catch(() => undefined)
+  const head = commit.stdout.trim()
+  if (check.phase !== 'done' || check.commit !== head) return { commit: head, diffHash: '' }
+  const diff = await $.process.run([`${home}/dotfiles/GenAI/scripts/pi-sandbox`, 'git', 'diff', 'HEAD'], { cwd }).catch(() => undefined)
   if (!diff || diff.exitCode !== 0) return undefined
-  return { commit: commit.stdout.trim(), diffHash: diffHash(diff.stdout) }
+  return { commit: head, diffHash: diffHash(diff.stdout) }
 }
 
 /** A running `--tui` run's herdr agent status; no pane, or a closed one, is `undefined`. */
@@ -394,9 +400,9 @@ async function outcomeInputsFor(
     const lastEventMs = progress[item.id]?.lastEventMs
     if (lastEventMs !== undefined) value.logAgeMs = Math.max(0, nowMs - lastEventMs)
     const check = home ? await checkRecord($, home, item.sessionId) : undefined
-    if (check) {
+    if (check && home) {
       value.check = check
-      const head = await headOf($, task.cwd)
+      const head = await headOf($, task.cwd, home, check)
       if (head) value.head = head
     }
     if (task.state === 'Running' && value.logAgeMs !== undefined && value.logAgeMs >= STUCK_MS) {
@@ -573,6 +579,7 @@ export const register: Register = on => {
             {idle && <Text color={PALETTE[row.idle!.tone]}>{` ${idle}`}</Text>}
           </Box>
         })}
+        {rows.filter(row => row.reason).map(row => <Text key={`pi-reason-${row.id}`} dimColor>{`  #${row.id} ${row.outcome}: ${row.reason}`}</Text>)}
       </Box>}
       {groups.length > 0 && <Box flexDirection="column">
         <Text>Queue</Text>

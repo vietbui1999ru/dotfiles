@@ -25,8 +25,8 @@ Run id: `<task>-<arm>-<n>`, for example `safety-block-log-council-1`.
    GenAI/scripts/bench prepare safety-block-log council 1
    ```
 
-   The worktree is under `${BENCH_WORKTREES:-$HOME/.cache/wf-bench}/<run-id>`. It holds `SPEC.md`
-   (status `approved`), and `bench/runs/<run-id>/` holds an empty `events.jsonl` and `meta.json`.
+   The worktree is under `${BENCH_WORKTREES:-$HOME/.cache/wf-bench}/<run-id>`. It holds `SPEC.md`,
+   and `bench/runs/<run-id>/` holds an empty `events.jsonl` and `meta.json`.
 
 2. **Dispatch Pi.** Run the printed `pueue add ... -w <worktree> -- '.../pi-view --tui pi --model
    <implementer> --session-id bench-<run-id> -p <first message> < /dev/null'` command. The first message

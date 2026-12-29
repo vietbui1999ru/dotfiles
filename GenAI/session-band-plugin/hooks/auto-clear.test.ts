@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import { AUTO_CLEAR_TOKENS, COMPACT_CEILING_TOKENS, introText, readClearResult, shouldClear, shouldSkipCompact, type ClearCheck } from './auto-clear'
 
-const base: ClearCheck = { isTaskSession: false, turnReason: 'answer', tokens: 262_500, agentsBusy: false, draft: '', saveFailed: false }
+const base: ClearCheck = { turnReason: 'answer', tokens: 262_500, agentsBusy: false, draft: '', saveFailed: false }
 
 test('the clear threshold is the soft-stop threshold, 262.5K tokens', () => {
   expect(AUTO_CLEAR_TOKENS).toBe(262_500)
@@ -15,9 +15,8 @@ test('shouldClear fires at 262,500 tokens and not at 262,499', () => {
   expect(shouldClear({ ...base, tokens: undefined })).toBe(false)
 })
 
-test('shouldClear refuses a sub-agent, a task session, a turn that did not answer, busy agents, a typed draft, or a failed save', () => {
+test('shouldClear refuses a sub-agent, a turn that did not answer, busy agents, a typed draft, or a failed save', () => {
   expect(shouldClear({ ...base, agentId: 'a1' })).toBe(false)
-  expect(shouldClear({ ...base, isTaskSession: true })).toBe(false)
   for (const turnReason of ['aborted', 'refusal', 'error']) expect(shouldClear({ ...base, turnReason })).toBe(false)
   expect(shouldClear({ ...base, agentsBusy: true })).toBe(false)
   expect(shouldClear({ ...base, draft: 'half a thought' })).toBe(false)
@@ -29,11 +28,10 @@ test('a whitespace-only draft does not block the clear', () => {
 })
 
 test('shouldSkipCompact holds only for an auto compaction below the ceiling in a main session', () => {
-  const skip = { trigger: 'auto', isTaskSession: false, tokens: 500_000, saveFailed: false }
+  const skip = { trigger: 'auto', tokens: 500_000, saveFailed: false }
   expect(shouldSkipCompact(skip)).toBe(true)
   expect(shouldSkipCompact({ ...skip, trigger: 'manual' })).toBe(false)
   expect(shouldSkipCompact({ ...skip, agentId: 'a1' })).toBe(false)
-  expect(shouldSkipCompact({ ...skip, isTaskSession: true })).toBe(false)
   expect(shouldSkipCompact({ ...skip, tokens: COMPACT_CEILING_TOKENS })).toBe(false)
   expect(shouldSkipCompact({ ...skip, tokens: COMPACT_CEILING_TOKENS - 1 })).toBe(true)
   expect(shouldSkipCompact({ ...skip, saveFailed: true })).toBe(false)

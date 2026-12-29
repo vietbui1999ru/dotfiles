@@ -13,13 +13,6 @@ export async function autoClearFailed($: EngineInterface): Promise<boolean> {
   return read($, saveFailed)
 }
 
-async function isTaskSession($: EngineInterface): Promise<boolean> {
-  const root = await $.session.root().catch(() => '')
-  if (root === '') return false
-  const text = await $.fs.read(`${root}/.agent-task-id`).catch(() => undefined)
-  return typeof text === 'string' && text.trim() !== ''
-}
-
 async function agentsBusy($: EngineInterface): Promise<boolean> {
   const agents = await $.agent.list().catch(() => [])
   return agents.some(agent => BUSY.has(agent.status))
@@ -38,7 +31,6 @@ export async function endOfTurn($: EngineInterface, e: { agentId?: string; reaso
 
     const check: ClearCheck = {
       agentId: e.agentId,
-      isTaskSession: await isTaskSession($),
       turnReason: e.reason,
       tokens,
       agentsBusy: await agentsBusy($),
@@ -71,7 +63,6 @@ export async function onCompact($: EngineInterface, e: { trigger: string; agentI
     const skip = shouldSkipCompact({
       trigger: e.trigger,
       agentId: e.agentId,
-      isTaskSession: await isTaskSession($),
       tokens: context.tokens,
       saveFailed: await read($, saveFailed),
     })

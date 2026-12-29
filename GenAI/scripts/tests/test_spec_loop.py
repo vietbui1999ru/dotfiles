@@ -502,6 +502,32 @@ class SpecLoopCases(Fixture):
         self.assertIn("INFO SPEC.md status: draft -> approved", r.stdout + r.stderr)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
+    def test_floor_rule6_weakened_verify(self):
+        for where in ("merge-base", "branch", "uncommitted"):
+            with self.subTest(first=where):
+                self.fresh()
+                first = spec_text([(1, "test -f a"), (2, "test -f b"), (3, "test -f c")])
+                self.floor_repo(extra={"SPEC.md": first} if where == "merge-base" else None)
+                self.put("SPEC.md", first)
+                if where == "branch":
+                    self.commit("spec")
+                # New criteria and changed prose are fine.
+                self.put("SPEC.md", first.replace("criterion 1", "reworded").replace(
+                    "\n## Boundaries", "- AC-4: more\n  verify: `true`\n\n## Boundaries"))
+                r = self.run_floor()
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                self.write_spec([(1, "true"), (3, "test -f c")])
+                if where == "branch":
+                    self.commit("weaken")
+                r = self.run_floor()
+                if where == "uncommitted":
+                    self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                    continue
+                self.assert_finding(r, "SPEC.md", 0, 6)
+                self.assertIn("AC-1 verify line changed", r.stdout)
+                self.assertIn("AC-2 verify line removed", r.stdout)
+                self.assertNotIn("AC-3", r.stdout)
+
     # M4 item 4: new sessions start through jw, and in those sessions the jj wire forms pass
     def test_routing_names_jw_and_the_guard_split(self):
         for name in ("AGENTS.md", "research-tool-routing.md"):

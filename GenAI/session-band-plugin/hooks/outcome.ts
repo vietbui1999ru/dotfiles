@@ -1,11 +1,13 @@
 /** The one set of outcome rules: pueue, Pi's log and the saved check record. */
 
 export type CheckRecord = {
-  phase: 'checking' | 'done'
+  /** `blocked`: the checks could not run, for the reason in `reason`. */
+  phase: 'checking' | 'done' | 'blocked'
   commit: string
   diffHash: string
   specStatus: 'approved' | 'none' | 'manual-only'
   passed?: boolean
+  reason?: string
   round: number
   steered: boolean
 }
@@ -21,13 +23,15 @@ export type OutcomeInputs = {
 }
 
 export type Outcome = 'queued' | 'running' | 'stuck' | 'killed' | 'failed' | 'checking' | 'fixing'
-  | 'checks failed' | 'checks stale' | 'checks passed' | 'finished, manual checks only' | 'finished, no spec' | 'finished'
+  | 'checks failed' | 'checks could not run' | 'checks stale' | 'checks passed' | 'finished, manual checks only' | 'finished, no spec' | 'finished'
 
 export type OutcomeTone = 'green' | 'red' | 'yellow' | 'muted'
 
 export type DerivedOutcome = {
   outcome: Outcome
   round?: number
+  /** Why the checks could not run. */
+  reason?: string
   tone: OutcomeTone
 }
 
@@ -52,7 +56,7 @@ export const diffHash = (text: string): string => {
 
 const toneOf = (outcome: Outcome): OutcomeTone => {
   if (outcome === 'checks passed') return 'green'
-  if (outcome === 'failed' || outcome === 'checks failed' || outcome === 'stuck') return 'red'
+  if (outcome === 'failed' || outcome === 'checks failed' || outcome === 'checks could not run' || outcome === 'stuck') return 'red'
   if (outcome === 'checking' || outcome === 'fixing' || outcome === 'checks stale') return 'yellow'
   return 'muted'
 }
@@ -74,8 +78,12 @@ export const deriveOutcome = (input: OutcomeInputs): DerivedOutcome => {
   if (pueue.state === 'Failed') return derive('failed')
   // 3. The automatic check is running.
   if (check?.phase === 'checking') return derive('checking')
+  // The checks could not run on this commit; the diff may be unknown, so only the commit counts.
+  if (check?.phase === 'blocked' && check.commit === input.head?.commit) {
+    return { ...derive('checks could not run'), ...(check.reason ? { reason: check.reason } : {}) }
+  }
   // 4. A saved result for exactly this worktree state.
-  if (check && current(check, input.head)) {
+  if (check?.phase === 'done' && current(check, input.head)) {
     if (check.specStatus === 'none') return derive('finished, no spec')
     if (check.specStatus === 'manual-only') return derive('finished, manual checks only')
     if (check.passed) return derive('checks passed')

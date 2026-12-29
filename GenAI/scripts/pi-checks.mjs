@@ -8,7 +8,8 @@
  * `spec check --record` and, unless every AC is manual, `floor-guard`, then saves one
  * record per dispatch under `~/.local/state/pi-checks/<session-id>.json`. The
  * `/pi` Monitor and `GenAI/scripts/pi-outcome` read that record through the rules in
- * `GenAI/session-band-plugin/hooks/outcome.ts`.
+ * `GenAI/session-band-plugin/hooks/outcome.ts`. When the sandbox or a check tool cannot
+ * run, the record's phase is `blocked` with the reason, and the next settle tries again.
  *
  * A failed check on a `--tui` run is typed back into that run's own pane, at most
  * three rounds per dispatch; a round only counts when it actually steered. After
@@ -42,18 +43,26 @@ const hcBin = () => process.env.HC_BIN_PATH || "hc";
 /** The `.pane` prefix that marks an hc terminal rather than a herdr pane. */
 const HC_PREFIX = "hc:";
 
+/**
+ * For git calls that only read refs. Pi can rewrite the worktree's git config, so any git
+ * call that reads files or diffs could start a program Pi chose: use `sandboxed` for those.
+ */
 const git = (cwd, args) => {
 	const result = spawnSync("git", args, { cwd });
 	if (result.status !== 0) throw new Error(`git ${args.join(" ")} failed: ${(result.stderr ?? "").toString().trim()}`);
 	return result.stdout.toString().trim();
 };
 
-const diffHashOf = (cwd) => {
+/** Run a command under Pi's own sandbox: Pi controls the worktree it reads. */
+const sandboxed = (cwd, command) => spawnSync(sandboxBin(), command, {
+	cwd,
+	encoding: "utf8",
 	// spawnSync's 1 MB default would make a large uncommitted diff skip the checks.
-	const result = spawnSync("git", ["diff", "HEAD"], { cwd, maxBuffer: 256 * 1024 * 1024 });
-	if (result.status !== 0) throw new Error(`git diff HEAD failed: ${(result.stderr ?? "").toString().trim()}`);
-	return diffHash((result.stdout ?? Buffer.alloc(0)).toString("utf8"));
-};
+	maxBuffer: 256 * 1024 * 1024,
+});
+
+/** Why a sandboxed command could not run: its last stderr line, else its exit code. */
+const refusal = (result) => (result.error?.message ?? (result.stderr ?? "").trim().split("\n").at(-1)) || `exit ${result.status ?? result.signal}`;
 
 const readJson = (path) => {
 	try {
@@ -225,12 +234,23 @@ async function main(argv) {
 
 	try {
 		const commit = git(worktree, ["rev-parse", "HEAD"]);
-		const hash = diffHashOf(worktree);
 		const previous = readJson(recordPath);
+		// The commit last really checked, so a blocked check does not use up the commit's steer.
+		const checkedCommit = previous?.phase === "blocked" ? previous.checkedCommit : previous?.commit;
+		const now = () => new Date().toISOString();
+		const diff = sandboxed(worktree, ["git", "diff", "HEAD"]);
+		const hash = diff.status === 0 ? diffHash(diff.stdout) : "";
+		const writeBlocked = (result) => writeRecord(recordPath, {
+			worktree, phase: "blocked", commit, diffHash: hash, specStatus: "none", reason: refusal(result),
+			round: previous?.round ?? 0, steered: false, time: now(), ...(checkedCommit ? { checkedCommit } : {}),
+		});
+		if (diff.status !== 0) {
+			writeBlocked(diff);
+			return 0;
+		}
 		// A settle with no new commit and no new uncommitted change spends nothing.
 		if (previous?.phase === "done" && previous.commit === commit && previous.diffHash === hash) return 0;
 
-		const now = () => new Date().toISOString();
 		writeRecord(recordPath, {
 			worktree, phase: "checking", commit, diffHash: hash, time: now(),
 			round: previous?.round ?? 0, steered: false,
@@ -253,9 +273,21 @@ async function main(argv) {
 				const saved = join(tmp, "check.json");
 				try {
 					// Pi can edit SPEC.md, so its verify commands run under Pi's own sandbox, never outside it.
-					const result = spawnSync(sandboxBin(), [specBin(), "check", "--record", saved, "SPEC.md"], { cwd: worktree, encoding: "utf8" });
+					// Caches in HOME are read-only there, so they get an empty folder, removed with this check.
+					// Set by env inside the sandbox: pi-sandbox is a zsh script, and a ~/.zshenv may set XDG_CACHE_HOME.
+					const cache = join(tmp, "cache");
+					mkdirSync(cache);
+					const result = sandboxed(worktree, [
+						"/usr/bin/env", `XDG_CACHE_HOME=${cache}`, `GOCACHE=${join(cache, "go-build")}`,
+						specBin(), "check", "--record", saved, "SPEC.md",
+					]);
 					const exit = result.status;
 					const check = readJson(saved);
+					// spec exits 2 for a spec it rejects; anything else without a record means it never ran.
+					if (!check && exit !== 2) {
+						writeBlocked(result);
+						return 0;
+					}
 					if (!check) {
 						// spec could not run this spec (for example a lint failure), so pass/fail does not apply.
 						process.stderr.write(`pi-checks: spec check exited ${exit ?? "?"} without a record\n`);
@@ -266,19 +298,28 @@ async function main(argv) {
 						specStatus = rows.length > 0 && rows.every((row) => row?.result === "manual") ? "manual-only" : "approved";
 					}
 					if (specStatus === "approved") {
-						const guard = spawnSync(floorGuardBin(), [], { cwd: worktree, encoding: "utf8" });
+						const guard = sandboxed(worktree, [floorGuardBin()]);
+						// floor-guard exits 0 or 2, or 1 with its findings on stdout; the rest is a refusal.
+						if (guard.status !== 0 && guard.status !== 2 && !(guard.status === 1 && guard.stdout)) {
+							writeBlocked(guard);
+							return 0;
+						}
 						floorGuard = { passed: guard.status === 0, output: `${guard.stdout ?? ""}${guard.stderr ?? ""}`.trim() };
 						passed = exit === 0 && floorGuard.passed;
 					}
 				} finally {
-					rmSync(tmp, { recursive: true, force: true });
+					try {
+						rmSync(tmp, { recursive: true, force: true });
+					} catch {
+						// A cache a tool left read-only must not lose the result.
+					}
 				}
 			}
 
 			// A round is spent only on a new commit, and only when the steer reaches a live Pi.
 			// A diff-only change records its result but must not spend a round or steer again.
 			const previousRound = previous?.round ?? 0;
-			const candidate = commit !== previous?.commit ? previousRound + 1 : previousRound;
+			const candidate = commit !== checkedCommit ? previousRound + 1 : previousRound;
 			const advanced = candidate > previousRound;
 			let round = previousRound;
 			let steered = false;
@@ -312,7 +353,7 @@ async function main(argv) {
 			return 0;
 		} catch (error) {
 			// A run that dies mid-check must not leave the row on `checking` for ever.
-			if (previous?.phase === "done") writeRecord(recordPath, previous);
+			if (previous?.phase === "done" || previous?.phase === "blocked") writeRecord(recordPath, previous);
 			else rmSync(recordPath, { force: true });
 			throw error;
 		}

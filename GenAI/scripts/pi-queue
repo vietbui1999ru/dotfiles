@@ -146,7 +146,8 @@ def fact_outcome(args):
         return "contradicted", f"pi#{task} {outcome}"
     if outcome == "checks failed" and round_number is not None and round_number >= 3:
         return "contradicted", f"pi#{task} checks failed 3/3"
-    return "pending", f"pi#{task} {outcome}"
+    reason = payload.get("reason")
+    return "pending", f"pi#{task} {outcome}" + (f": {reason}" if reason else "")
 
 
 FACTS = {

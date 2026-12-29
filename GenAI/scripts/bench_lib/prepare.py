@@ -58,7 +58,7 @@ def set_status_approved(text):
 
 
 # The first message of every Pi run. Identical across arms; collect never counts it as steering.
-INITIAL_PROMPT = ("Implement the approved SPEC.md in this directory. Work only toward its AC ids, "
+INITIAL_PROMPT = ("Implement SPEC.md in this directory. Work only toward its AC ids, "
                   "obey its Boundaries, and commit as you go.")
 
 

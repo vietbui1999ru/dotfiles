@@ -28,7 +28,6 @@ const user = (text: string): Message => ({ role: 'user', text, toolUses: [] })
 const assistant = (text: string, toolUses: Message['toolUses'] = []): Message => ({ role: 'assistant', text, toolUses })
 
 type World = {
-  taskId: string
   common: string
   messages: Message[]
   sessions: { name: string; mtimeMs: number }[]
@@ -45,7 +44,6 @@ type World = {
 
 const setup = (on: On, over: Partial<World> = {}): World => {
   const world: World = {
-    taskId: '',
     common: '/work/.git',
     messages: [user('fix the clear hook'), assistant('done')],
     sessions: [],
@@ -84,7 +82,7 @@ const setup = (on: On, over: Partial<World> = {}): World => {
     return { value: { exitCode: 1, stdout: '', stderr: 'boom', isStdoutTruncated: false, isStderrTruncated: false } }
   })
 
-  on('fs.read', ($, e) => ({ value: e.path.endsWith('.agent-task-id') ? world.taskId : '' }))
+  on('fs.read', () => ({ value: '' }))
   on('fs.stat', () => { throw new Error('ENOENT') })
   on('fs.list', () => ({ value: world.sessions.map(s => ({ name: s.name, kind: 'file', size: 10, mtimeMs: s.mtimeMs, isLink: false })) as never }))
   on('fs.write', ($, e) => {
@@ -251,18 +249,6 @@ test('a non-composer clear refuses on failure instead of asking', async ($, on) 
   expect(result.text).toContain('Clear cancelled: nothing was saved.')
   expect(world.clearRan).toBe(0)
   expect(world.askQuestion).toBeUndefined()
-})
-
-test('a leftover .agent-task-id no longer redirects the save to .agents/claimed', async ($, on) => {
-  // Every save goes through agent-session.
-  const world = setup(on, { taskId: 'TASK-7', common: '/main/.git' })
-
-  await edit($)
-  await $.command.run(clear())
-
-  expect(world.clearRan).toBe(1)
-  expect(world.writes.some(write => write.path.includes('.agents/claimed'))).toBe(false)
-  expect(world.saveStdin).toBeDefined()
 })
 
 test('four prompts count as real work', async ($, on) => {

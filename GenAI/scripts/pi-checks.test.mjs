@@ -65,7 +65,10 @@ import { appendFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 const [command, ...args] = process.argv.slice(2);
 appendFileSync(process.env.STUB_LOG, JSON.stringify(["sandbox", command, ...args]) + "\\n");
-if (process.env.STUB_SANDBOX_REFUSES) process.exit(1);
+if ([command, ...args].join(" ").includes(process.env.STUB_SANDBOX_REFUSES ?? "\\0")) {
+	process.stderr.write("pi-sandbox: no policy; refusing\\n");
+	process.exit(1);
+}
 process.exit(spawnSync(command, args, { stdio: "inherit" }).status ?? 1);
 `;
 
@@ -172,7 +175,7 @@ test("no SPEC.md records specStatus none and does not run spec", () => {
 	assert.equal(run.status, 0);
 	assert.equal(box.record().specStatus, "none");
 	assert.equal(box.record().phase, "done");
-	assert.deepEqual(box.calls(), []);
+	assert.deepEqual(box.calls(), [["sandbox", "git", "diff", "HEAD"]]);
 });
 
 test("spec for another branch records none", () => {
@@ -389,21 +392,63 @@ test("an hc pane that is no longer live is not steered", () => {
 	assert.equal(box.calls().some((call) => call[0] === "hc" && call[1] === "send"), false);
 });
 
-test("verify commands run only through the sandbox", () => {
+test("verify commands run only through the sandbox, with both caches set", () => {
 	const box = sandbox();
 	box.writeSpec();
 	box.run({ STUB_AC_RECORD: record({ "AC-1": { result: "pass" } }) });
-	const calls = box.calls().map((call) => call.slice(0, 2).join(" "));
-	assert.deepEqual(calls.slice(0, 2), [`sandbox ${box.stubs.spec}`, "spec check"]);
-	assert.equal(calls.filter((call) => call.startsWith("spec")).length, 1);
+	const calls = box.calls();
+	assert.equal(calls.filter((call) => call[0] === "spec").length, 1);
+	// The sandbox logs its argv just before spec runs, so spec's own entry follows the wrapped command.
+	const at = calls.findIndex((call) => call[0] === "spec");
+	const wrapped = calls[at - 1];
+	assert.equal(wrapped[0], "sandbox");
+	assert.equal(wrapped[1], "/usr/bin/env");
+	const [xdg, gocache] = wrapped.slice(2, 4);
+	assert.match(xdg, /^XDG_CACHE_HOME=/);
+	assert.equal(gocache, `GOCACHE=${join(xdg.slice("XDG_CACHE_HOME=".length), "go-build")}`);
+	assert.deepEqual(wrapped.slice(4, 6), [box.stubs.spec, "check"]);
 });
 
 test("a sandbox that refuses means the verify commands do not run", () => {
 	const box = sandbox();
 	box.writeSpec();
-	const run = box.run({ STUB_SANDBOX_REFUSES: "1" });
+	const run = box.run({ STUB_SANDBOX_REFUSES: "check" });
 	assert.equal(run.status, 0);
 	assert.equal(box.calls().some((call) => call[0] === "spec"), false);
-	assert.equal(box.record().specStatus, "none");
+	assert.equal(box.record().phase, "blocked");
 	assert.equal(box.record().passed, undefined);
+});
+
+test("git diff and floor-guard start only through the sandbox", () => {
+	const box = sandbox();
+	box.writeSpec();
+	// What Pi can plant: a program git starts when it reads the worktree's files.
+	const marker = join(box.dir, "escaped");
+	const monitor = join(box.dir, "monitor.sh");
+	writeFileSync(monitor, `#!/bin/sh\ntouch '${marker}'\n`);
+	chmodSync(monitor, 0o755);
+	gitc(box.worktree, ["config", "core.fsmonitor", monitor]);
+	box.run({ STUB_SANDBOX_REFUSES: "git diff" });
+	assert.equal(existsSync(marker), false, "git started Pi's program outside the sandbox");
+
+	box.run({ STUB_AC_RECORD: record({ "AC-1": { result: "pass" } }) });
+	const calls = box.calls().map((call) => call.slice(0, 2).join(" "));
+	assert.equal(calls[calls.indexOf("floor-guard") - 1], `sandbox ${box.stubs.floorGuard}`);
+});
+
+test("a refusal at any step records the reason, and the next settle checks again", () => {
+	for (const step of ["git diff", "check", "floorGuard"]) {
+		const box = sandbox();
+		box.writeSpec("main", "`false`");
+		box.pane();
+		const pass = { STUB_AC_RECORD: record({ "AC-1": { result: "pass" } }) };
+		box.run({ ...pass, STUB_SANDBOX_REFUSES: step });
+		assert.equal(box.record().phase, "blocked", step);
+		assert.equal(box.record().reason, "pi-sandbox: no policy; refusing", step);
+		assert.equal(box.record().passed, undefined, step);
+
+		box.run({ STUB_AC_RECORD: failing(), STUB_AC_EXIT: "1" });
+		assert.equal(box.record().phase, "done", step);
+		assert.equal(box.record().steered, true, `${step}: the blocked check used up this commit's steer`);
+	}
 });

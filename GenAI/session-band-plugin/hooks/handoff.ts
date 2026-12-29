@@ -22,6 +22,8 @@ export type MonitorRow = {
   tone: OutcomeTone
   /** The automatic check round, when the outcome is `fixing`. */
   round?: number
+  /** Why the checks could not run. */
+  reason?: string
   modelEffort?: string
   elapsed: string
   activity: string
@@ -174,6 +176,7 @@ export const monitorRows = (
         outcome: outcome.outcome,
         tone: outcome.tone,
         ...(outcome.round !== undefined ? { round: outcome.round } : {}),
+        ...(outcome.reason !== undefined ? { reason: outcome.reason } : {}),
         ...(modelEffort ? { modelEffort } : {}),
         elapsed: formatElapsed(ended - started),
         activity: item.sessionId ? activityLabel(pi) : 'n/a',

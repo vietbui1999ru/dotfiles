@@ -55,6 +55,7 @@ export const fakePueue = (on: On, nowMs: () => number) => {
     // `git status` answers `porcelain` when set; every other git call fails as before. `git` records each argv.
     if (e.argv[0] === 'git') {
       fake.git.push(e.argv.slice(1))
+      if (e.argv[1] === 'rev-parse' && fake.head !== undefined) return { value: { exitCode: 0, stdout: `${fake.head}\n`, stderr: '' } } as never
       const ok = e.argv.includes('status') && fake.porcelain !== undefined
       return { value: { exitCode: ok ? 0 : 1, stdout: ok ? fake.porcelain ?? '' : '', stderr: '' } } as never
     }
@@ -69,6 +70,11 @@ export const fakePueue = (on: On, nowMs: () => number) => {
       if (e.argv[1] === 'pane' && e.argv[2] === 'get') stdout = JSON.stringify({ result: { pane } })
       if (e.argv[1] === 'tab' && e.argv[2] === 'list') stdout = JSON.stringify({ result: { tabs: [tab] } })
       return { value: { exitCode: 0, stdout, stderr: '' } } as never
+    }
+    // The sandbox wrapper runs what it is given; `sandboxed` records the argv it was asked to run.
+    if (e.argv[0]?.endsWith('/pi-sandbox')) {
+      fake.sandboxed.push(e.argv.slice(1))
+      return { value: { exitCode: 0, stdout: '', stderr: '' } } as never
     }
     if (e.argv[0] === '/bin/kill') {
       signals.push(e.argv.slice(1))
@@ -123,7 +129,7 @@ export const fakePueue = (on: On, nowMs: () => number) => {
     return { result: 'ok', text: String(id) } as never
   })
   // `down`/`group`/`parallel` are the daemon and default group; `order` logs pueued, pueue calls and tool-call adds in sequence.
-  const fake = Object.assign(gate, { tasks, calls, failing, signals, herdr, herdrPane: { pane: 'w1:p2', tab: 'w1:t1', label: '1' }, ps: '', down: false, group: 'Running' as string, parallel: 1, order: [] as string[], git: [] as string[][], porcelain: undefined as string | undefined })
+  const fake = Object.assign(gate, { tasks, calls, failing, signals, herdr, herdrPane: { pane: 'w1:p2', tab: 'w1:t1', label: '1' }, ps: '', down: false, group: 'Running' as string, parallel: 1, order: [] as string[], git: [] as string[][], porcelain: undefined as string | undefined, head: undefined as string | undefined, sandboxed: [] as string[][] })
   return fake
 }
 

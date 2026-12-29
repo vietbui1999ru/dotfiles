@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
-import { finished, PANE, queued, setupTracked as setup } from './fake-pueue'
+import { finished, PANE, queued, setupTracked as setup, text } from './fake-pueue'
+import { diffHash } from './outcome'
 
 test('kill reports uncommitted changes', async ($, on) => {
   const { pueue, toasts } = await setup($, on)
@@ -13,6 +14,20 @@ test('kill reports uncommitted changes', async ($, on) => {
   expect(JSON.stringify(toasts)).toContain('/work holds 2 uncommitted changes; nothing was reverted.')
   // Read-only git: nothing that could discard or revert the worktree ran.
   for (const verb of ['checkout', 'reset', 'clean', 'restore', 'stash']) expect(pueue.git.flat()).not.toContain(verb)
+})
+
+test('the Monitor reads the uncommitted diff only through pi-sandbox', async ($, on) => {
+  const check = { phase: 'done', commit: 'abc1234', diffHash: diffHash(''), specStatus: 'approved', passed: true, round: 0, steered: false }
+  on('fs.read', (_$, e) => {
+    if (e.path === '/Users/test/.local/state/pi-checks/pueue-sim-1.json') return { value: JSON.stringify(check) } as never
+    throw new Error('ENOENT')
+  })
+  const { pueue } = await setup($, on)
+  pueue.head = 'abc1234'
+  const drawn = text(await $.ui.render(PANE))
+  expect(pueue.sandboxed).toContainEqual(['git', 'diff', 'HEAD'])
+  expect(pueue.git).not.toContainEqual(['diff', 'HEAD'])
+  expect(drawn).toContain('checks passed')
 })
 
 test('Stop pauses the queue without killing the running task', async ($, on) => {

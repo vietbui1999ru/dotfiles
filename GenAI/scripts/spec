@@ -16,7 +16,8 @@ import tempfile
 import time
 from pathlib import Path
 
-KEEP_ENV = ("PATH", "HOME", "USER", "LANG", "LC_ALL", "TMPDIR", "TERM")
+KEEP_ENV = ("PATH", "HOME", "USER", "LANG", "LC_ALL", "TMPDIR", "TERM",
+            "XDG_CACHE_HOME", "GOCACHE")
 SECTIONS = ("objective", "acceptance criteria", "boundaries", "open questions")
 SUBSECTIONS = ("always", "ask first", "never")
 AC_RE = re.compile(r"^- AC-(\d+):")
@@ -33,8 +34,8 @@ def git(*args, cwd):
 
 
 def parse(lines):
-    """Return (front, sections, acs, errors). front maps key -> (value, line)."""
-    front, sections, acs, errors = {}, {}, [], []
+    """Return (front, sections, acs). front maps key -> (value, line)."""
+    front, sections, acs = {}, {}, []
     body = 0
     if lines and lines[0].strip() == "---":
         for i, line in enumerate(lines[1:], 2):
@@ -67,7 +68,7 @@ def parse(lines):
             acs.append(ac)
         elif ac and line.strip().startswith("verify:"):
             ac["verify"].append((line.strip()[7:].strip(), i))
-    return front, sections, acs, errors
+    return front, sections, acs
 
 
 def validate(front, sections, acs, errors):
@@ -117,7 +118,8 @@ def load(path):
         raise Usage([f"{path}: cannot read: {e.strerror}"])
     except UnicodeDecodeError as e:
         raise Usage([f"{path}: not UTF-8 (byte {e.start}); expected: a UTF-8 text file"])
-    front, sections, acs, errors = parse(lines)
+    front, sections, acs = parse(lines)
+    errors = []
     validate(front, sections, acs, errors)
     if errors:
         raise Usage([f"{path}:{n}: {p}; expected: {f}" for n, p, f in sorted(errors)])

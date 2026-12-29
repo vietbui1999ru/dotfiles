@@ -75,7 +75,7 @@ Applies to: READMEs, runbooks, commit bodies, code comments, step lists. Not to 
 
 ## Agent workflow
 
-Follow `~/dotfiles/GenAI/shared/workflow.md`: roles and models, approvals and merges, the flow per issue, limits, commits, safety and context.
+Follow `~/dotfiles/GenAI/shared/workflow.md`: roles and models, specs and merges, the flow per issue, limits, commits, safety and context.
 
 ## Skill invocation patterns (for providers without a native skill system)
 

@@ -1,7 +1,7 @@
 // Run: node --test GenAI/scripts/pi-outcome.test.mjs
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -15,6 +15,19 @@ import { appendFileSync, readFileSync } from "node:fs";
 appendFileSync(process.env.STUB_LOG ?? "/dev/null", JSON.stringify(process.argv.slice(2)) + "\\n");
 process.stdout.write(process.env.STUB_PUEUE_FILE ? readFileSync(process.env.STUB_PUEUE_FILE, "utf8") : process.env.STUB_PUEUE_JSON ?? "{}");
 process.exitCode = Number(process.env.STUB_PUEUE_EXIT ?? "0");
+`;
+
+// Logs each sandboxed argv to SANDBOX_LOG, then refuses (STUB_SANDBOX_REFUSES) or runs the command.
+const SANDBOX_STUB = `#!/usr/bin/env node
+import { appendFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+const [command, ...args] = process.argv.slice(2);
+appendFileSync(process.env.SANDBOX_LOG, JSON.stringify([command, ...args]) + "\\n");
+if (process.env.STUB_SANDBOX_REFUSES) {
+	process.stderr.write("pi-sandbox: no policy; refusing\\n");
+	process.exit(1);
+}
+process.exit(spawnSync(command, args, { stdio: "inherit" }).status ?? 1);
 `;
 
 const done = { Done: { enqueued_at: "2026-10-29T00:00:00Z", start: "2026-10-29T00:00:01Z", end: "2026-10-29T00:00:02Z", result: "Success" } };
@@ -39,6 +52,11 @@ function sandbox(taskId = 7) {
 	const pueue = join(bins, "pueue.mjs");
 	writeFileSync(pueue, PUEUE_STUB);
 	chmodSync(pueue, 0o755);
+	const sandboxStub = join(bins, "sandbox.mjs");
+	writeFileSync(sandboxStub, SANDBOX_STUB);
+	chmodSync(sandboxStub, 0o755);
+	const sandboxLog = join(dir, "sandbox.log");
+	writeFileSync(sandboxLog, "");
 
 	const pueueStatus = (id = taskId) => JSON.stringify({ tasks: {
 		[String(id)]: { id, label: "x", path: worktree, command: "pi --model openai/gpt:high --session-id pueue-x -p hi", created_at: "2026-10-29T00:00:00Z", status: done },
@@ -54,6 +72,7 @@ function sandbox(taskId = 7) {
 		currentDiffHash,
 		pueueStatus,
 		record: (value) => writeFileSync(join(state, "pueue-x.json"), `${JSON.stringify(value)}\n`),
+		sandboxCalls: () => readFileSync(sandboxLog, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line)),
 		run: (args = [], env = {}) => spawnSync(CLI, [String(taskId), ...args], {
 			encoding: "utf8",
 			env: {
@@ -63,6 +82,8 @@ function sandbox(taskId = 7) {
 				PI_CHECKS_STATE: state,
 				PI_VIEW_RUN_DIR: runs,
 				PUEUE_BIN: pueue,
+				PI_SANDBOX_BIN: sandboxStub,
+				SANDBOX_LOG: sandboxLog,
 				HERDR_BIN_PATH: join(bins, "missing-herdr"),
 				STUB_PUEUE_JSON: pueueStatus(),
 				...env,
@@ -77,6 +98,16 @@ test("prints checks passed for a passing record", () => {
 	const run = box.run();
 	assert.equal(run.status, 0);
 	assert.equal(run.stdout, "pi#7 checks passed\n");
+});
+
+test("the diff runs only through the sandbox, so a refused diff is never checks passed", () => {
+	// A diff run outside the sandbox would match the record and print checks passed.
+	const box = sandbox();
+	box.record({ phase: "done", commit: box.head, diffHash: box.currentDiffHash(), specStatus: "approved", passed: true, round: 0, steered: false });
+	const run = box.run([], { STUB_SANDBOX_REFUSES: "1" });
+	assert.equal(run.status, 0);
+	assert.equal(run.stdout, "pi#7 checks stale\n");
+	assert.deepEqual(box.sandboxCalls(), [["git", "diff", "HEAD"]]);
 });
 
 test("--json carries round and tone", () => {

@@ -78,7 +78,11 @@ if [[ $os == Linux ]]; then
   exec "$@"
 fi
 
-policy=$("$script_dir/pi-sandbox-policy" "$settings" "$wt" "$policy_gitdir" "$HOME") \
+# The policy script starts from /, because a tool config planted in the worktree could start code first.
+for arg in "$settings" "$wt" "$policy_gitdir" "$HOME"; do
+  [[ $arg == /* ]] || { print -u2 -- "pi-sandbox: not an absolute path: $arg; refusing to run unsandboxed"; exit 1 }
+done
+policy=$(builtin cd -q / && "$script_dir/pi-sandbox-policy" "$settings" "$wt" "$policy_gitdir" "$HOME") \
   || { print -u2 -- "pi-sandbox: no usable sandbox policy in $settings; refusing to run unsandboxed"; exit 1 }
 
 exec sandbox-exec -p "$(<$profile)

@@ -9,7 +9,7 @@
  * asks `deriveOutcome` — the same function the Monitor uses,
  * so the two cannot disagree.
  *
- * `--json` prints `{id, outcome, round, tone}` instead of a line.
+ * `--json` prints `{id, outcome, round, reason, tone}` instead of a line.
  * `--check` runs `scripts/pi-checks` for the run first, without steering.
  *
  * Exit 0 when the run is found, 2 for an unknown task id.
@@ -29,6 +29,13 @@ const BIG_OUTPUT = 256 * 1024 * 1024;
 
 const git = (cwd, args) => {
 	const result = spawnSync("git", args, { cwd, encoding: "utf8", maxBuffer: BIG_OUTPUT });
+	return result.status === 0 ? result.stdout : undefined;
+};
+
+/** Pi controls the worktree's git config, so the diff runs under Pi's sandbox, as pi-checks runs it. */
+const sandboxedDiff = (cwd) => {
+	const sandbox = process.env.PI_SANDBOX_BIN || join(scriptDir, "pi-sandbox");
+	const result = spawnSync(sandbox, ["git", "diff", "HEAD"], { cwd, encoding: "utf8", maxBuffer: BIG_OUTPUT });
 	return result.status === 0 ? result.stdout : undefined;
 };
 
@@ -112,8 +119,14 @@ const inputsFor = (task, sessionId, nowMs) => {
 	if (check) {
 		inputs.check = check;
 		const commit = git(task.cwd, ["rev-parse", "HEAD"]);
-		const diff = git(task.cwd, ["diff", "HEAD"]);
-		if (commit !== undefined && diff !== undefined) inputs.head = { commit: commit.trim(), diffHash: diffHash(diff) };
+		if (commit !== undefined) {
+			const head = commit.trim();
+			// Only a done record at this commit reads the diff; deriveOutcome ignores diffHash for any other record.
+			if (check.phase === "done" && check.commit === head) {
+				const diff = sandboxedDiff(task.cwd);
+				if (diff !== undefined) inputs.head = { commit: head, diffHash: diffHash(diff) };
+			} else inputs.head = { commit: head, diffHash: "" };
+		}
 	}
 	if (task.state === "Running" && inputs.logAgeMs !== undefined && inputs.logAgeMs >= STUCK_MS) {
 		const status = agentStatus(runDir, sessionId);
@@ -154,11 +167,12 @@ const main = (argv) => {
 			id: task.id,
 			outcome: derived.outcome,
 			...(derived.round !== undefined ? { round: derived.round } : {}),
+			...(derived.reason !== undefined ? { reason: derived.reason } : {}),
 			tone: derived.tone,
 		})}\n`);
 		return 0;
 	}
-	process.stdout.write(`pi#${task.id} ${derived.outcome}${derived.round === undefined ? "" : ` ${derived.round}/3`}\n`);
+	process.stdout.write(`pi#${task.id} ${derived.outcome}${derived.round === undefined ? "" : ` ${derived.round}/3`}${derived.reason === undefined ? "" : `: ${derived.reason}`}\n`);
 	return 0;
 };
 

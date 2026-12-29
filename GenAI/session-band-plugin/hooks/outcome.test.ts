@@ -50,6 +50,12 @@ test('no spec', () => {
     .toEqual(seen('finished, no spec', 'muted'))
 })
 
+test('checks that could not run say why, even with an unknown diff', () => {
+  const check = record({ phase: 'blocked', diffHash: '', specStatus: 'none', passed: undefined, reason: 'no policy' })
+  expect(deriveOutcome(inputs({ pueue: { state: 'Done' }, check })))
+    .toEqual({ outcome: 'checks could not run', tone: 'red', reason: 'no policy' })
+})
+
 test('manual checks only', () => {
   expect(deriveOutcome(inputs({ pueue: { state: 'Done' }, check: record({ specStatus: 'manual-only', passed: undefined }) })))
     .toEqual(seen('finished, manual checks only', 'muted'))

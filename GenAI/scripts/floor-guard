@@ -5,10 +5,13 @@ Usage: floor-guard [--base REF]
 Prints `<path>:<line>: [rule<N>] <text>` per finding. Exit 0 clean, 1 findings, 2 error.
 """
 import argparse
+import importlib.machinery
+import importlib.util
 import os
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 
 def git(*args, check=True):
@@ -114,6 +117,30 @@ def spec_status(text):
     return m.group(1) if m else "none"
 
 
+def verify_lines(text):
+    """{AC number: its verify texts}, read with spec's own parser so both see the same lines."""
+    sys.dont_write_bytecode = True  # no __pycache__ next to the scripts
+    path = str(Path(__file__).resolve().with_name("spec"))
+    loader = importlib.machinery.SourceFileLoader("spec", path)
+    spec = importlib.util.module_from_spec(importlib.util.spec_from_loader("spec", loader))
+    loader.exec_module(spec)
+    found = {}
+    for ac in spec.parse(text.splitlines())[2]:
+        found.setdefault(ac["n"], []).extend(raw for raw, _ in ac["verify"])
+    return found
+
+
+def first_spec(base):
+    """SPEC.md at the merge-base, else in the first branch commit that has it, else None."""
+    commits = git("rev-list", "--reverse", "--topo-order", "--full-history", f"{base}..HEAD",
+                  "--", "SPEC.md").stdout.split()
+    for commit in [base, *commits]:
+        r = git("show", f"{commit}:SPEC.md", check=False)
+        if r.returncode == 0:
+            return r.stdout
+    return None
+
+
 def main():
     ap = argparse.ArgumentParser(prog="floor-guard")
     ap.add_argument("--base", metavar="REF")
@@ -142,14 +169,22 @@ def main():
         new = sum(1 for _, t in added.get(path, []) if ASSERTION.search(t))
         if gone > new:
             findings.append((path, 0, 4, f"net {gone - new} assertion line(s) removed"))
-    for path, no, rule, text in findings:
-        print(f"{path}:{no}: [rule{rule}] {text.strip()}")
     old = spec_status(git("show", f"{base}:SPEC.md", check=False).stdout)
     try:
         with open("SPEC.md", encoding="utf-8") as fh:
-            new_status = spec_status(fh.read())
+            spec_now = fh.read()
     except OSError:
-        new_status = "none"
+        spec_now = None  # archived, or never written
+    new_status = spec_status(spec_now)
+    first = first_spec(base) if spec_now is not None else None
+    if first is not None:
+        now = verify_lines(spec_now)
+        for n, was in verify_lines(first).items():
+            if was and now.get(n) != was:
+                what = "changed" if now.get(n) else "removed"
+                findings.append(("SPEC.md", 0, 6, f"AC-{n} verify line {what}, was: {'; '.join(was)}"))
+    for path, no, rule, text in findings:
+        print(f"{path}:{no}: [rule{rule}] {text.strip()}")
     if old != new_status:
         print(f"INFO SPEC.md status: {old} -> {new_status}")
     return 1 if findings else 0

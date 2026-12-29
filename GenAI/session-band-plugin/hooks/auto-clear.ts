@@ -10,7 +10,6 @@ export const COMPACT_CEILING_TOKENS = 900_000
 
 export type ClearCheck = {
   agentId?: string
-  isTaskSession: boolean
   turnReason: string
   tokens: number | undefined
   agentsBusy: boolean
@@ -18,11 +17,10 @@ export type ClearCheck = {
   saveFailed: boolean
 }
 
-// Clear only a main, non-task session whose turn ended with an answer (not Esc, a refusal or an API error),
+// Clear only a main session whose turn ended with an answer (not Esc, a refusal or an API error),
 // at or over the threshold, with nothing running and nothing typed.
 export const shouldClear = (c: ClearCheck): boolean =>
   c.agentId === undefined &&
-  !c.isTaskSession &&
   c.turnReason === 'answer' &&
   c.tokens !== undefined &&
   c.tokens >= AUTO_CLEAR_TOKENS &&
@@ -33,7 +31,6 @@ export const shouldClear = (c: ClearCheck): boolean =>
 export type CompactCheck = {
   trigger: string
   agentId?: string
-  isTaskSession: boolean
   tokens: number | undefined
   saveFailed: boolean
 }
@@ -43,7 +40,6 @@ export type CompactCheck = {
 export const shouldSkipCompact = (c: CompactCheck): boolean =>
   c.trigger === 'auto' &&
   c.agentId === undefined &&
-  !c.isTaskSession &&
   !c.saveFailed &&
   (c.tokens === undefined || c.tokens < COMPACT_CEILING_TOKENS)
 
