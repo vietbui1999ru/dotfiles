@@ -7,11 +7,6 @@ Today an approved plan reaches Pi through `pueue`: fire-and-forget, output read 
 `pueue log`. This work order adds the second dispatch shape — Pi running interactively in a pane
 beside the planner, in the target repo, started with a model the human picked at handoff time.
 
-**Before you start:** `agent-review` is live in this repo. Every run of yours that changes a file
-produces a pending review and blocks your next input until it is resolved. Review with
-`:AgentReview` in Neovim, or run `python3 scripts/agent-review mode off` for the duration and
-`mode on` when done. The CLI is not on `PATH`; call it by path.
-
 ---
 
 ## Established facts — verified, do not re-derive
@@ -63,7 +58,7 @@ documented seam where a future fallback would attach.
 
 **Create:** `scripts/pane-handoff`
 
-An executable script (bash, `set -euo pipefail`), matching the style of `scripts/agent-review`.
+An executable script (bash, `set -euo pipefail`).
 
 ```
 usage: pane-handoff --spec <path> --repo <path> --model <provider/id[:thinking]>
@@ -113,7 +108,6 @@ sections:
 - **How:** `scripts/pane-handoff` with the flags from Part 1.
 - **Model choice is the human's.** Claude asks for provider, model and effort at handoff time and
   passes the result through; no silent default, per `claude/.claude/rules/model-routing.md`.
-- **Review still gates the diff.** The pane does not bypass `agent-review`.
 
 Do not restructure the existing sections.
 

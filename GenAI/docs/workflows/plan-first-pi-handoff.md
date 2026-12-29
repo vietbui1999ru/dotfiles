@@ -6,12 +6,6 @@
 Build the three parts in order; Part 3 depends on nothing but is the first task meant to travel
 through Part 2's handoff, so leave it last.
 
-**Before you start:** `agent-review` is live in this repo. Every run of yours that changes a file
-produces a pending review and blocks your next input until it is resolved. Either review each run
-with `:AgentReview` in Neovim, or run `python3 scripts/agent-review mode off` for the duration and
-`mode on` when done. The CLI is not on `PATH`; call it by path. Check state with
-`python3 scripts/agent-review status`.
-
 ---
 
 ## Context
@@ -70,13 +64,11 @@ The rule must say, in the same terse style as `skill-invocation.md`:
 5. **Claude keeps two categories and does not hand them over:**
    - **Debugging and root-cause work** — anything where the next step depends on reading the
      previous result. Async delegation loses the hypothesis chain.
-   - **The review gate itself** — `agent-review`, `post-run-verifier`, `pi-lens`. Pi editing the
+   - **The review gate itself** — `post-run-verifier`, `pi-lens`. Pi editing the
      gate that reviews Pi is a loop to refuse on principle.
 
    Everything else is Pi's by default, including multi-file features, migrations and refactors.
 6. **After dispatch:** report the pueue task id. On collection, review Pi's diff before it is
-   committed. In `~/dotfiles` the live review gate already forces this — point at `:AgentReview`
-   rather than restating the flow.
 
 ### 2b. Wire it in
 
@@ -128,8 +120,7 @@ keeps the work.
      drift, but stops verifying against the Pi actually in use.
    - *Raise the pin to 0.85.1* — verifies reality, absorbs whatever API drift surfaces, larger blast
      radius.
-5. `test/phase-2-conformance.test.ts` **is editable.** The no-edit rule covers only agent-review's
-   planner-written `agent-review.integration.test.ts`. This is not that file.
+5. `test/phase-2-conformance.test.ts` **is editable.**
 
 **Acceptance:** `npm run conformance` passes; `npm test` reports 123 passing with no new failures;
 the chosen fix and its rationale are in the commit message.
@@ -149,8 +140,6 @@ Run all of it from `~/dotfiles`.
 | Part 2 negative | ask Claude to debug something | Claude keeps the work |
 | Part 3 | `npm run conformance` in the provider-governance package | passes |
 | Part 3 suite | `npm test` there | 123 pass |
-| Regression | `cd pi/.pi/agent/extensions/agent-review && bun test` | 32 pass |
-| Regression | `nvim --clean --headless -l scripts/agent-review-nvim-test.lua` | 43 checks, 0 failed |
 
 Note: this shell's rtk wrapper discards exit codes at the top level. To check a status, wrap it —
 `sh -c '<cmd> >/dev/null 2>&1; echo $?'` — or a failing command will look like it passed.

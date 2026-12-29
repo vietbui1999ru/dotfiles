@@ -471,8 +471,7 @@ The current flow runs Claude workers under one Claude root session (`GenAI/share
 
 Use `gh stack` only when one feature has ordered, dependent review layers.
 Plan the layer boundaries before coding; keep unrelated changes in separate
-stacks. Commit each layer as you go; the existing review gate remains mandatory
-before a layer is pushed or merged.
+stacks. Commit each layer as you go.
 
 Agent-safe commands are non-interactive:
 

@@ -12,7 +12,6 @@ weaker there. It is not a port guide; it describes the behaviour the merged scri
 | Claude's Bash sandbox | Seatbelt, on | bubblewrap, on |
 | `~/.claude/settings.json` | stow link to the repo file | a rendered file (`GenAI/scripts/claude-settings-render`) |
 | Pi sandbox | Seatbelt (`GenAI/scripts/pi-sandbox.sb`), on | none; Pi runs unsandboxed behind an opt-in file |
-| Approving a Pi run | a dialog an agent cannot click | `agent-review approve` asks nothing (section 4) |
 | PR or MR listing at session start | `gh` for GitHub | `gh` for GitHub, `glab` for anything else |
 
 `GenAI/scripts/sync-status` picks `gh` or `glab` from the `origin` URL, not from the system. The
@@ -97,10 +96,6 @@ runs sandboxed.
 
 - **Pi can write anywhere you can.** There is no sandbox around it on Linux, so it can write
   `~/dotfiles`, `~/.claude` and the opt-in file itself. Only the written rules stop it.
-- **The review gate is advisory.** `GenAI/scripts/agent-review` skips the approval dialog on
-  Linux: its `confirm` function prints a notice and returns true. An agent with a shell can
-  therefore approve its own Pi run. Together with the point above, the gate is a rule, not a
-  barrier.
 - **Remove the opt-in when the sandbox lands.** Delete `~/.config/pi-sandbox/linux-open`
   once a bubblewrap port of `GenAI/scripts/pi-sandbox` exists; until then `pi-sandbox` refuses to
   run Pi without it.

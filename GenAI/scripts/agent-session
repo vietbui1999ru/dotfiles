@@ -36,7 +36,6 @@ LEGACY_STATE_FILES = {
     "cc": ".claude/session-state.md",
     "codex": ".codex/session-state.md",
     "opencode": ".claude/session-state.md",
-    "pi": ".pi/session-state.md",
 }
 
 
@@ -232,6 +231,9 @@ def build_frontmatter(meta: dict[str, Any]) -> str:
 
 
 def write_legacy_pointer(root: Path, harness: str, session_file: str) -> None:
+    # Nothing reads the pi pointer, so pi writes none.
+    if harness == "pi":
+        return
     # Best effort: a sandboxed worktree session cannot write the main checkout.
     legacy = root / LEGACY_STATE_FILES.get(harness, ".claude/session-state.md")
     try:

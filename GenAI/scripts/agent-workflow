@@ -185,9 +185,6 @@ def attach(args: argparse.Namespace) -> None:
     else:
         print("- DiffViewer disabled by config")
 
-    (root / ".pi" / "status").mkdir(parents=True, exist_ok=True)
-    print("✓ Pi runtime directory attached (status/)")
-
     ensure_ignores(root)
 
     if enabled(cfg, "preCommitGate"):

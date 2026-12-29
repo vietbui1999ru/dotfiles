@@ -153,7 +153,6 @@ let running: Promise<VerificationReport> | undefined;
 let repairCycles = 0;
 let lastReport: VerificationReport | undefined;
 let terminalReportDisplayed = false;
-let repairQueuedGeneration: number | undefined;
 let activeRoot: string | undefined;
 const generationPaths = new Map<number, Set<string>>();
 
@@ -855,10 +854,7 @@ export default function postRunVerifier(pi: ExtensionAPI): void {
 			if (!live) return;
 			if (report.status === "failed") {
 				if (repairCycles < 3 && !terminalReportDisplayed) {
-					// Only claim the cycle if the follow-up was delivered. Recording
-					// a queued repair that never arrived suppresses the settled
-					// signal below, which would leave the review gate waiting for a
-					// repair run that is never coming.
+					// Only claim the cycle if the follow-up was delivered.
 					const nextCycle = repairCycles + 1;
 					if (
 						bestEffort(() =>
@@ -869,7 +865,6 @@ export default function postRunVerifier(pi: ExtensionAPI): void {
 						)
 					) {
 						repairCycles = nextCycle;
-						repairQueuedGeneration = thisGeneration;
 					}
 				} else if (!terminalReportDisplayed) {
 					terminalReportDisplayed = bestEffort(() =>
@@ -922,15 +917,6 @@ export default function postRunVerifier(pi: ExtensionAPI): void {
 	pi.on("agent_settled", async (_event, ctx) => {
 		if (running) await running;
 		if (completedGeneration !== generation) await boundaryRun(ctx);
-		// A queued repair belongs to this run but starts the next low-level agent
-		// generation. Do not let review snapshot the pre-repair tree.
-		if (repairQueuedGeneration === generation) return;
-		bestEffort(() =>
-			pi.events.emit("post-run-verifier:settled", {
-				generation,
-				root: activeRoot,
-			}),
-		);
 	});
 
 	pi.registerCommand("verify", {

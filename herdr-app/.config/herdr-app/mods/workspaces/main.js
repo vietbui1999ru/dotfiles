@@ -100,7 +100,6 @@ async function boardAction(h, argv, label) {
 // Open a worktree: a terminal tab there, its changes in the Changes panel, and a coding agent.
 function openWorktree(h, row, agent) {
 	run("terminal.open", { argv: ["zsh"], folder: row.path, place: "tab" });
-	setShared("pi-changes.run", null);
 	run("layout.select", { stack: "panel-body", child: "changes" });
 	run("layout.show", { id: "panel" });
 	if (agent) run("terminal.open", { argv: L.AGENT_COMMANDS[agent], folder: row.path, place: "tab" });

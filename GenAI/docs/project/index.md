@@ -22,7 +22,6 @@ in-docs navigation but cannot resolve those source-artifact links.
 - [Takeover design](../superpowers/specs/2026-11-02-claude-codex-takeover-design.md)
 - [Takeover implementation plan](../superpowers/plans/2026-11-02-claude-codex-takeover.md)
 - [Documentation integration plan](../superpowers/plans/2026-11-02-repo-docs.md)
-- [Existing agent review](../workflows/agent-review.md)
 
 Live queue, claims, session checkpoints and usage belong to existing local
 runtime tools. Proposed ignored .agents/project-view overlays will link those

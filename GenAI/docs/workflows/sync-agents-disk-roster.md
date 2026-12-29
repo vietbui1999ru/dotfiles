@@ -14,10 +14,6 @@ now describes agents that do not exist instead of the agents that do.
 
 The owner intends to reintroduce agents later. Make the script ready for that.
 
-**Before you start:** `agent-review` is live. Every run of yours that changes a file produces a
-pending review and blocks your next input until resolved. Resolve with `:AgentReview` in Neovim,
-or set the gate's mode off for the duration and back on when done.
-
 ---
 
 ## Established facts — verified, do not re-derive

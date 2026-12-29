@@ -54,7 +54,6 @@ interface MockPi {
 	commands: Record<string, (args: string, ctx: MockCtx) => Promise<unknown>>;
 	messages: unknown[];
 	userMessages: string[];
-	emitted: { event: string; payload: unknown }[];
 	on: (event: string, handler: (...args: unknown[]) => unknown) => void;
 	events: {
 		on: (event: string, handler: (...args: unknown[]) => unknown) => () => void;
@@ -74,7 +73,6 @@ function makeMockPi(session: MockSession = { stale: false }): MockPi {
 		commands: {},
 		messages: [],
 		userMessages: [],
-		emitted: [],
 		on(event, handler) {
 			(pi.handlers[event] ??= []).push(handler);
 		},
@@ -86,10 +84,8 @@ function makeMockPi(session: MockSession = { stale: false }): MockPi {
 				};
 			},
 			// Pi's bus dispatches synchronously and ignores handler return values.
-			// Recording every emission lets a test assert the settled handshake.
 			emit(event, payload) {
 				assertLive(session);
-				pi.emitted.push({ event, payload });
 				for (const handler of pi.handlers[event] ?? []) handler(payload);
 			},
 		},

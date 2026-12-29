@@ -73,7 +73,7 @@ Tests for both scripts: `python3 scripts/tests/test_spec_loop.py`. Pane tests: `
 
 Use GitHub's `gh stack` extension for a single feature split into dependent,
 reviewable layers. Plan layer boundaries before coding; review and approve each
-layer through the existing review gate before committing it. Keep unrelated work
+layer before committing it. Keep unrelated work
 in separate stacks.
 
 ```sh
