@@ -107,7 +107,11 @@ if not vim.pack then
 	local v = vim.version()
 	vim.notify(
 		("init.lua needs Neovim 0.12+ (vim.pack); found %d.%d.%d at %s. Loaded core keymaps only."):format(
-			v.major, v.minor, v.patch, vim.v.progpath),
+			v.major,
+			v.minor,
+			v.patch,
+			vim.v.progpath
+		),
 		vim.log.levels.ERROR
 	)
 	return
@@ -745,7 +749,7 @@ vim.api.nvim_create_autocmd("BufReadPre", {
 		}
 
 		local ensure_installed = vim.tbl_keys(servers or {})
-		vim.list_extend(ensure_installed, { "stylua", "prettierd", "eslint_d" })
+		vim.list_extend(ensure_installed, { "stylua", "prettierd" })
 		require("mason-tool-installer").setup({ ensure_installed = ensure_installed })
 
 		-- mason-lspconfig v2 dropped the `handlers` option in favor of the
