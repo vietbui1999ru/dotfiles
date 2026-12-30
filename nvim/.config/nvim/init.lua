@@ -176,7 +176,6 @@ vim.pack.add({
 	gh("OXY2DEV/markview.nvim"),
 	gh("saxon1964/neovim-tips"),
 	gh("sindrets/diffview.nvim"),
-	gh("vietbui1999ru/code-preview.nvim"),
 	gh("kdheepak/lazygit.nvim"),
 	gh("NeogitOrg/neogit"),
 	gh("julienvincent/hunk.nvim"),
@@ -327,17 +326,6 @@ vim.keymap.set("n", "<leader>gq", "<cmd>DiffviewClose<cr>", { desc = "Diffview: 
 if require("custom.agent_workflow").enabled("diffviewer") then
 	require("custom.plugins.diffviewer-local")
 end
-
-vim.cmd.packadd("code-preview.nvim")
-require("code-preview").setup({
-	diff = {
-		layout = "tab",
-		layouts = { pi = "tab" },
-	},
-	keys = {
-		toggle_layout = "s",
-	},
-})
 
 vim.cmd.packadd("lazygit.nvim")
 require("custom.plugins.lazygit")
