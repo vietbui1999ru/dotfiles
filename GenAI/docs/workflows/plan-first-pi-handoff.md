@@ -31,6 +31,8 @@ the repo take effect immediately. No restow needed.
 
 ## Part 1 — Start every session in plan mode
 
+**Undone 2026-12-30:** `defaultMode` is `"auto"` again, because plan mode asks for approval in every session.
+
 **File:** `claude/.claude/settings.json`
 
 Set `permissions.defaultMode` from `"auto"` to `"plan"`. That is the whole change.

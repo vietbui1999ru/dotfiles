@@ -161,7 +161,7 @@
       "Edit(~/repos/llm-wiki/claude-setup)",
       "Edit(~/repos/llm-wiki/claude-setup/**)"
     ],
-    "defaultMode": "plan"
+    "defaultMode": "auto"
   },
   "model": "opus",
   "outputStyle": "Concise",
