@@ -771,5 +771,9 @@ vim.api.nvim_create_autocmd("BufReadPre", {
 		})
 
 		require("custom.plugins.lsp-ocaml")
+		-- These servers must match the installed compiler, so opam (coq-lsp) and
+		-- ghcup (hls) manage them. Do not install them with Mason: its bin folder
+		-- comes first in PATH and hides these copies.
+		vim.lsp.enable({ "coq_lsp", "hls" })
 	end,
 })

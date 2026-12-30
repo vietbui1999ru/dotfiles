@@ -68,10 +68,10 @@ interactive() {
   local entries=()
   local line alias host key entry remote_session
 
-  # local sessions
+  # local sessions, without the hidden ones of tmux-cht
   while IFS= read -r entry; do
     entries+=("local:${entry}")
-  done < <(tmux list-sessions -F '#S' 2>/dev/null || echo "(no sessions)")
+  done < <(tmux list-sessions -f '#{?#{m/r:^cht-(pop|doc)-,#{session_name}},0,1}' -F '#S' 2>/dev/null || echo "(no sessions)")
 
   # remote hosts
   while IFS=$'\t' read -r alias host; do
