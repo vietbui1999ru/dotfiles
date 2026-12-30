@@ -757,7 +757,7 @@ vim.api.nvim_create_autocmd("BufReadPre", {
 		}
 
 		local ensure_installed = vim.tbl_keys(servers or {})
-		vim.list_extend(ensure_installed, { "stylua", "prettierd", "eslint_d" })
+		vim.list_extend(ensure_installed, { "stylua", "prettierd" })
 		require("mason-tool-installer").setup({ ensure_installed = ensure_installed })
 
 		-- mason-lspconfig v2 dropped the `handlers` option in favor of the
@@ -779,5 +779,9 @@ vim.api.nvim_create_autocmd("BufReadPre", {
 		})
 
 		require("custom.plugins.lsp-ocaml")
+		-- These servers must match the installed compiler, so opam (coq-lsp) and
+		-- ghcup (hls) manage them. Do not install them with Mason: its bin folder
+		-- comes first in PATH and hides these copies.
+		vim.lsp.enable({ "coq_lsp", "hls" })
 	end,
 })
